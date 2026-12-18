@@ -20,6 +20,18 @@ The binary looks for assets in `$LT_ASSETS`, `./assets`, or next to the executab
 
 Saves go to `$XDG_DATA_HOME/lemonade-tycoon-native/slot{1,2,3}.sav` (override the directory with `LT_DATA_DIR`).
 
+### Reproducible remaster assets
+
+`assets/remaster/` holds editable, reproducible sources for everything the game draws: 78 vector SVGs for the sprites, the four original pixel fonts as standard BDF, the Liberation Sans TTFs, and the full 1,639-frame day animation as a lossless APNG plus exact millisecond timeline. Rebuild a runnable assets directory and verify it is pixel-identical to the baseline:
+
+```bash
+uv run tools/remaster/build_assets.py    # -> build/remaster_assets/
+uv run tools/remaster/verify.py          # 0 differing pixels / metrics / timing
+LT_ASSETS=build/remaster_assets ./build/lemonade-tycoon-native
+```
+
+See [assets/remaster/README.md](assets/remaster/README.md) for the format details, source regeneration and the upscaling workflow.
+
 ### Scripted playtest
 
 ```bash
@@ -91,8 +103,11 @@ src/game.h      state, day simulation, save/load
 src/main.cpp    SDL2 app: screens, immediate-mode UI, PNG sprite loading, playtest driver
 assets/sprites  sprites extracted from the original Lemonade.RB (magenta = transparent)
 assets/fonts    Liberation Sans (OFL) for UI text
+assets/remaster editable SVG/BDF/APNG source assets + manifest
+assets/day_replay.bin  captured original day animation reference
 docs/           reverse-engineering notes, rules & calibration, playtest log
 shots/          screenshots from the scripted playtest
+tools/remaster/ export_sources.py, build_assets.py, verify.py
 tools_extract_rb.py  extractor for the original Lemonade.RB archive
 ```
 

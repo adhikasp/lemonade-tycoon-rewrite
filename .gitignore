@@ -1,2 +1,4 @@
 build/
 *.bmp
+__pycache__/
+*.pyc
