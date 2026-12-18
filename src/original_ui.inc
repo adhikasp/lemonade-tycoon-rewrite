@@ -46,7 +46,7 @@ static int pixText(char f, const std::string& s, int x, int yTop, SDL_Color col,
         }
         // find against the selected font family
         for (const auto& q : kGlyphs) {
-            if (q.ch == c && q.font[0] == fonts[0] && q.font[1] == fonts[1]) { g = &q; break; }
+            if (q.ch == c && q.font[0] == fonts[0] && q.font[1] == fonts[1] && q.font[2] == fonts[2]) { g = &q; break; }
         }
         if (!g) {
             // fallback: any font
@@ -240,7 +240,7 @@ static void drawMainTabs() {
 
 static void drawSceneFrame() {
     const LocationDef& l = locations()[std::clamp(A.g.location, 0, 9)];
-    drawSpriteFill(l.spriteKey, 331, 125, 300, 240);
+    drawSpriteFill(A.g.location == 0 ? "901" : l.spriteKey, 330, 125, 300, 240);
     drawSlice("214", 0, 1, 316, 112);
     drawSlice("212", 0, 1, 316, 125);
     drawSlice("213", 0, 1, 632, 125);
