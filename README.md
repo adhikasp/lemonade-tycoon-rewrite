@@ -28,6 +28,15 @@ LT_DATA_DIR=/tmp/lt-data ./build/lemonade-tycoon-native --playtest /tmp/lt-shots
 
 Drives the same handlers the UI uses: creates a career, shops, visits every tab, runs a 30-day campaign, round-trips a save, then forces a bankruptcy. It writes 25 BMP screenshots and a ledger of every day to stdout. The last run is saved in `docs/playtest-log.txt`, screenshots in `shots/`.
 
+### Headless gameplay movie
+
+```bash
+LT_DATA_DIR=/tmp/lt-data ./build/lemonade-tycoon-native --movie /tmp/lt-movie
+ffmpeg -y -framerate 30 -i /tmp/lt-movie/f_%05d.bmp -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart playtest-10s.mp4
+```
+
+Runs a scripted 10-second tour (title → new company → shop setup → recipe/staff/location/stats tabs → day 1 service and results → bot-played days) and writes one 640×480 BMP per frame at 30 fps (321 frames, 10.7 s). Encoded result: `shots/playtest-10s.mp4`; sampled frames: `shots/playtest-storyboard.png`.
+
 ## Controls
 
 | Input | Action |

@@ -1215,19 +1215,143 @@ static int runPlaytest(const std::string& dir) {
     return 0;
 }
 
+// ---------------------------------------------------------------- movie recorder
+// Renders a scripted, sped-up gameplay clip frame by frame (30 fps) into BMPs.
+static int runMovie(const std::string& dir, double seconds) {
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    A.manualTime = true;
+    const double FPS = 30.0;
+    int frameN = 0;
+    Uint32 clock = gNow ? gNow : 1000;
+    auto tick = [&]() { clock += (Uint32)(1000.0 / FPS); gNow = clock; };
+    auto saveFrame = [&]() {
+        char p[512];
+        std::snprintf(p, sizeof(p), "%s/f_%05d.bmp", dir.c_str(), frameN);
+        drawFrame();
+        saveShot(p);
+        frameN++;
+    };
+    auto hold = [&](double secs) {
+        int n = std::max(1, (int)std::lround(secs * FPS));
+        for (int i = 0; i < n; i++) { tick(); saveFrame(); }
+    };
+    auto holdDay = [&](double secs) {
+        int n = std::max(1, (int)std::lround(secs * FPS));
+        for (int i = 0; i < n; i++) { A.animT = DAY_ANIM_SECS * (i + 1) / n; tick(); saveFrame(); }
+    };
+    int maxFrames = (int)std::lround(seconds * FPS);
+
+    // ---- title -> slots -> company name
+    A.screen = SCR_TITLE; hold(0.7);
+    refreshSlots(); A.slotsFromMain = false; A.loadMode = false; A.screen = SCR_SLOTS; hold(0.55);
+    A.slotSel = 0; A.nameInput.clear(); A.screen = SCR_NAME; hold(0.2);
+    for (char c : std::string("Lemon Co")) { tick(); A.nameInput += c; saveFrame(); hold(0.03); }
+    hold(0.22);
+    startNewCareer("Lemon Co", 20261218ULL); A.slotSel = 0; A.tab = 0;
+    msg("Welcome to Lemon Co!"); hold(0.35);
+
+    // ---- shopping, one pack at a time
+    auto buyShow = [&](int kind, int pack, double pause) {
+        if (!A.g.buyPack(kind, pack)) return;
+        const auto& sd = supplies()[kind];
+        const auto& p = sd.packs[pack];
+        msg("Bought " + std::to_string(p.qty) + " " + sd.name + " for " + money(p.price));
+        hold(pause);
+    };
+    buyShow(LEMONS, 2, 0.13); buyShow(LEMONS, 1, 0.13); buyShow(SUGAR, 2, 0.13);
+    buyShow(ICE, 1, 0.13); buyShow(CUPS, 0, 0.28);
+
+    // ---- tour the tabs
+    A.tab = 1; hold(0.45);
+    A.tab = 2; hold(0.35);
+    A.tab = 3; hold(0.30);
+    A.tab = 4; hold(0.35);
+    A.tab = 5; hold(0.40);
+    A.tab = 0; hold(0.20);
+
+    // ---- simple shopkeeper bot for the following days
+    auto pickLocation = [&]() {
+        int best = A.g.location;
+        double bestScore = -1e9;
+        for (size_t i = 0; i < locations().size(); i++) {
+            double rent = locations()[i].rent;
+            if ((int)i != A.g.location && A.g.cash < rent + 5.0) continue;
+            double c = 12.0 * locations()[i].traffic * A.g.weatherMul(A.g.weather) * A.g.tempMul(A.g.temp) *
+                       std::exp(-2.2 * (A.g.price - 1.0)) * (0.45 + A.g.satisfaction / 127.0) *
+                       (0.65 + 0.5 * A.g.taste(A.g.temp)) * A.g.sumDemandMul() * (1.0 - A.g.missRateBase());
+            double score = c * (A.g.price - A.g.costPerCup()) - rent - A.g.dailyWages();
+            if (score > bestScore) { bestScore = score; best = (int)i; }
+        }
+        if (best != A.g.location && A.g.cash >= locations()[best].rent) A.g.setLocation(best);
+    };
+    auto restock = [&]() {
+        double expC = std::max(10.0, A.g.expectedCustomers() * 1.15);
+        double cpp = A.g.cupsPerPitcher();
+        double use[NKINDS];
+        use[LEMONS] = expC * A.g.recipe[0] / cpp;
+        use[SUGAR] = expC * A.g.recipe[1] / cpp;
+        use[ICE] = expC * A.g.icePerPitcher() / cpp;
+        use[CUPS] = expC;
+        const int order[NKINDS] = {ICE, CUPS, LEMONS, SUGAR};
+        double reserve = locations()[A.g.location].rent + A.g.dailyWages() + 2.0;
+        for (int oi = 0; oi < NKINDS; oi++) {
+            int k = order[oi];
+            double target = use[k] * 2.5 + 2.0;
+            if (k == ICE) target = std::max(target, 20.0);
+            const auto& sd = supplies()[k];
+            for (int guard = 0; guard < 6 && A.g.inv[k] < target; guard++) {
+                int pick = -1;
+                for (size_t j = 0; j < sd.packs.size(); j++) {
+                    const Pack& p = sd.packs[j];
+                    if (A.g.inv[k] + p.qty > sd.cap) continue;
+                    if (A.g.cash - p.price < reserve) continue;
+                    if (A.g.inv[k] + p.qty >= target) { pick = (int)j; break; }
+                    pick = (int)j;
+                }
+                if (pick < 0 || !A.g.buyPack(k, pick)) break;
+            }
+        }
+        // buy the citrus juicer as soon as the first upgrade is comfortably affordable
+        static const int wish[] = {0, 2, 3, 5, 1, 4, 6, 7};
+        for (int idx : wish) {
+            if (A.g.owned[idx]) continue;
+            double p = upgrades()[idx].price;
+            double buf = locations()[A.g.location].rent + A.g.dailyWages() + 15.0;
+            if (A.g.cash - p > buf) { A.g.buyUpgrade(idx); msg("Bought " + std::string(upgrades()[idx].name) + "!"); }
+            break;
+        }
+    };
+
+    // ---- days
+    for (int d = 0; d < 12 && frameN < maxFrames; d++) {
+        if (A.g.day > 1) { pickLocation(); restock(); hold(A.g.day == 2 ? 0.25 : 0.12); }
+        startDay();
+        holdDay(A.g.day == 1 ? 1.1 : 0.32);
+        A.screen = SCR_RESULTS;
+        hold(A.g.day == 1 ? 0.9 : 0.30);
+        nextDay();
+        if (A.screen != SCR_MAIN) break;
+    }
+    printf("[movie] frames=%d fps=%.0f duration=%.2fs dir=%s final day=%d cash=%.2f\n", frameN, FPS, frameN / FPS, dir.c_str(),
+           A.g.day, A.g.cash);
+    return 0;
+}
+
 // ---------------------------------------------------------------- main
 int main(int argc, char** argv) {
-    std::string playtestDir;
+    std::string playtestDir, movieDir;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--playtest" && i + 1 < argc) playtestDir = argv[++i];
+        else if (a == "--movie" && i + 1 < argc) movieDir = argv[++i];
         else if (a == "--version") { printf("lemonade-tycoon-native 1.0\n"); return 0; }
         else if (a == "--help") {
-            printf("lemonade-tycoon-native [--playtest DIR]\n  Native rewrite of Lemonade Tycoon (2002).\n");
+            printf("lemonade-tycoon-native [--playtest DIR] [--movie DIR]\n  Native rewrite of Lemonade Tycoon (2002).\n");
             return 0;
         }
     }
-    bool headlessPlaytest = !playtestDir.empty();
+    bool headlessPlaytest = !playtestDir.empty() || !movieDir.empty();
 
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1; }
     if (TTF_Init() != 0) { fprintf(stderr, "TTF_Init: %s\n", SDL_GetError()); return 1; }
@@ -1255,7 +1379,7 @@ int main(int argc, char** argv) {
     gNow = SDL_GetTicks();
 
     if (headlessPlaytest) {
-        int rc = runPlaytest(playtestDir);
+        int rc = !movieDir.empty() ? runMovie(movieDir, 10.0) : runPlaytest(playtestDir);
         SDL_DestroyRenderer(R);
         SDL_DestroyWindow(WIN);
         TTF_Quit();
