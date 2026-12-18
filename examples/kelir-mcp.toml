@@ -1,0 +1,10 @@
+# Copy this section into your Kelir config. Start the game first and replace
+# the command with the absolute path to your built binary.
+[mcp.servers.lemonade]
+command = "/absolute/path/to/build/lemonade-tycoon-native"
+args = ["--mcp-stdio"]
+description = "Play the live Lemonade Tycoon stand"
+
+# Verify connectivity: kelir mcp lemonade get_state
+# With a custom socket, append "--mcp-socket", "/absolute/private/path/game.sock"
+# to args and start the game with the same --mcp-socket path.
