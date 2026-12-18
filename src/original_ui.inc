@@ -85,11 +85,12 @@ static void drawSlice(const std::string& key, int state, int nstates, int x, int
     if (!t) return;
     int w = 0, h = 0;
     SDL_QueryTexture(t, nullptr, nullptr, &w, &h);
+    w /= gAssetScale; h /= gAssetScale;
     if (nstates < 1) nstates = 1;
     int sh = h / nstates;
     if (state < 0) state = 0;
     if (state >= nstates) state = nstates - 1;
-    SDL_Rect src{0, state * sh, w, sh};
+    SDL_Rect src{0, state * sh * gAssetScale, w * gAssetScale, sh * gAssetScale};
     SDL_Rect dst{x, y, w, sh};
     SDL_RenderCopy(R, t, &src, &dst);
 }
@@ -220,6 +221,7 @@ static void drawMainTabs() {
     for (const auto& td : tabs) {
         int w = 0, h = 0;
         if (SDL_Texture* t = tex(td.key)) SDL_QueryTexture(t, nullptr, nullptr, &w, &h);
+        w /= gAssetScale; h /= gAssetScale;
         bool act = A.tab == td.id;
         bool hov = hovering(td.x, 63, w, 50);
         drawSlice(td.key, act ? td.ns - 1 : (hov ? 1 : 0), td.ns, td.x, 63);

@@ -31,6 +31,8 @@ static bool gQuit = false;
 static Uint32 gNow = 0;
 static std::string gTextInput;
 static std::string gOverrideSprite;
+static int gAssetScale = 1;
+static int gRenderScale = 1;
 
 static const SDL_Color C_CREAM = {250, 246, 230, 255};
 static const SDL_Color C_PANEL = {255, 253, 245, 255};
@@ -85,6 +87,13 @@ static std::string findAssetsDir() {
     std::vector<std::string> cands = {"assets", exeDir() + "assets", exeDir() + "../assets", exeDir() + "../../assets"};
     for (auto& c : cands) if (fs::exists(c + "/sprites")) return c;
     return "assets";
+}
+
+static int readAssetScale(const std::string& dir) {
+    std::ifstream f(dir + "/scale.txt");
+    int s = 1;
+    if (f >> s && s >= 1 && s <= 4) return s;
+    return 1;
 }
 
 static void scanSprites() {
@@ -195,7 +204,9 @@ struct DayReplay {
     void open() {
         if (tried) return;
         tried = true;
+        // The upscaled asset directory shares the original's day replay file.
         std::string path = A.assetsDir + "/day_replay.bin";
+        if (!fs::exists(path)) path = A.assetsDir + "/../day_replay.bin";
         std::ifstream in(path, std::ios::binary);
         if (!in) { std::fprintf(stderr, "[day] missing %s\n", path.c_str()); return; }
         file.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
@@ -301,9 +312,9 @@ static TTF_Font* getFont(int size, bool bold) {
     auto it = gFonts.find(key);
     if (it != gFonts.end()) return it->second;
     std::string path = A.assetsDir + "/fonts/" + (bold ? "LiberationSans-Bold.ttf" : "LiberationSans-Regular.ttf");
-    TTF_Font* f = TTF_OpenFont(path.c_str(), size);
+    TTF_Font* f = TTF_OpenFont(path.c_str(), size * gRenderScale);
     if (!f) {
-        TTF_Font* fb = TTF_OpenFont((A.assetsDir + "/fonts/LiberationSans-Regular.ttf").c_str(), size);
+        TTF_Font* fb = TTF_OpenFont((A.assetsDir + "/fonts/LiberationSans-Regular.ttf").c_str(), size * gRenderScale);
         f = fb;
     }
     gFonts[key] = f;
@@ -317,7 +328,7 @@ static int drawText(const std::string& s, int x, int y, int size, SDL_Color c, i
     SDL_Surface* surf = TTF_RenderUTF8_Blended(f, s.c_str(), c);
     if (!surf) return 0;
     SDL_Texture* t = SDL_CreateTextureFromSurface(R, surf);
-    int w = surf->w, h = surf->h;
+    int w = surf->w / gRenderScale, h = surf->h / gRenderScale;
     int dx = x;
     if (align == 1) dx = x - w / 2;
     else if (align == 2) dx = x - w;
@@ -333,7 +344,7 @@ static int textW(const std::string& s, int size, bool bold = false) {
     if (!f) return 0;
     int w = 0, h = 0;
     TTF_SizeUTF8(f, s.c_str(), &w, &h);
-    return w;
+    return w / gRenderScale;
 }
 
 static std::string money(double v, bool sign = false) {
@@ -1101,7 +1112,7 @@ static void drawFrame() {
 }
 
 static void saveShot(const std::string& path) {
-    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, W * gRenderScale, H * gRenderScale, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!s) return;
     SDL_RenderReadPixels(R, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
     SDL_SaveBMP(s, path.c_str());
@@ -1396,14 +1407,20 @@ int main(int argc, char** argv) {
     if (TTF_Init() != 0) { fprintf(stderr, "TTF_Init: %s\n", SDL_GetError()); return 1; }
 
     Uint32 wflags = SDL_WINDOW_RESIZABLE | (headlessPlaytest ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN);
+    A.assetsDir = findAssetsDir();
+    gAssetScale = readAssetScale(A.assetsDir);
+    gRenderScale = gAssetScale;
+    int outW = W * gRenderScale, outH = H * gRenderScale;
+    if (gRenderScale > 1) wflags = headlessPlaytest ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN;
     WIN = SDL_CreateWindow("Lemonade Tycoon — native", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                           headlessPlaytest ? W : 960, headlessPlaytest ? H : 720, wflags);
+                           gRenderScale > 1 ? outW : (headlessPlaytest ? W : 960),
+                           gRenderScale > 1 ? outH : (headlessPlaytest ? H : 720), wflags);
     if (!WIN) { fprintf(stderr, "CreateWindow: %s\n", SDL_GetError()); return 1; }
     R = SDL_CreateRenderer(WIN, -1, headlessPlaytest ? SDL_RENDERER_SOFTWARE : (SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC));
     if (!R) R = SDL_CreateRenderer(WIN, -1, SDL_RENDERER_SOFTWARE);
-    SDL_RenderSetLogicalSize(R, W, H);
+    if (gRenderScale > 1) SDL_RenderSetScale(R, (float)gRenderScale, (float)gRenderScale);
+    else SDL_RenderSetLogicalSize(R, W, H);
 
-    A.assetsDir = findAssetsDir();
     scanSprites();
     {
         const char* dd = SDL_getenv("LT_DATA_DIR");
@@ -1439,9 +1456,9 @@ int main(int argc, char** argv) {
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
                 case SDL_QUIT: gQuit = true; break;
-                case SDL_MOUSEMOTION: gMX = e.motion.x; gMY = e.motion.y; break;
+                case SDL_MOUSEMOTION: gMX = e.motion.x / gRenderScale; gMY = e.motion.y / gRenderScale; break;
                 case SDL_MOUSEBUTTONDOWN:
-                    if (e.button.button == 1) { gClick = true; gMX = e.button.x; gMY = e.button.y; }
+                    if (e.button.button == 1) { gClick = true; gMX = e.button.x / gRenderScale; gMY = e.button.y / gRenderScale; }
                     break;
                 case SDL_KEYDOWN:
                     if (e.key.repeat) break;
