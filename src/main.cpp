@@ -984,18 +984,9 @@ static void drawBankrupt() {
     }
 }
 
-// ---------------------------------------------------------------- frame
-static void drawFrame() {
-    switch (A.screen) {
-        case SCR_TITLE: drawTitle(); break;
-        case SCR_SLOTS: drawSlots(); break;
-        case SCR_NAME: drawNameEntry(); break;
-        case SCR_MAIN: drawMain(); break;
-        case SCR_DAY: drawDayRun(); break;
-        case SCR_RESULTS: drawResults(); break;
-        case SCR_BANKRUPT: drawBankrupt(); break;
-    }
-}
+// ---------------------------------------------------------------- frame (original 2002 layouts)
+#include "original_ui.inc"
+static void drawFrame() { drawOriginalFrame(); }
 
 static void saveShot(const std::string& path) {
     SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);

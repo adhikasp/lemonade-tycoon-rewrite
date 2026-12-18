@@ -94,3 +94,19 @@ uv run --with pillow python tools_extract_rb.py
 ```
 
 The extracted PNGs are already committed in `assets/sprites/` (private repo only).
+
+## 4. Original UI reconstruction (2026-12-18)
+
+The app UI is rebuilt from the live 2002 v1.1.4 reference under Wine:
+
+- Sprites are the original archive records referenced by index, with multi-state
+  slices stacked vertically (tabs 50 px slices, bottom buttons 25 px, etc.).
+  Coordinates came from matching each sprite against the reference screenshots.
+- Text uses pixel glyphs extracted from the game's own font sheets (045 body,
+  046 small, 048 headings, 049 table); masks are in `src/glyphs.h` and the
+  renderer is `src/original_ui.inc`.
+- `assets/sprites/900_topbar.png` is the reconstructed top bar (mapped 032
+  gradient plus static original icons; dynamic counts/cash are drawn over it).
+- Main tabs map to their original art: Results, Locations, Upgrades, Staff,
+  Marketing, Recipe, Supplies. The ten location scenes use the 300x240 scene
+  records from `assets/sprites/`.

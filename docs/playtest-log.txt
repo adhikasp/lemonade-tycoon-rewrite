@@ -35,4 +35,4 @@ day  w  temp cust miss sold price revenue stockUsed lost  rent wages mktg earnin
 [playtest] final: company=Lemon Co day=31 cash=110.16 loc=Suburbs owns=1 staff=0 history=30
 [playtest] save/load roundtrip: ok=1 company=Lemon Co day=31 cash=110.16 loc=0 inv=57,40,0,50
 [playtest] bankruptcy test: screen=6 cash=-9.99 (expect screen=6 bankrupt, cash<0)
-[playtest] done, 25 screenshots in /tmp/lt_shots
+[playtest] done, 25 screenshots in /tmp/lt-shots
