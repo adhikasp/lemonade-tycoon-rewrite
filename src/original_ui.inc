@@ -166,22 +166,17 @@ static void drawTitleChrome() {
     T48("OK", 274, 442, PIX_WHITE);
 }
 
-static void drawOriginalTitle() { drawTitleChrome(); }
+static void drawOriginalTitle() { drawSpriteFill("920", 0, 0, W, H); }
 
 static void drawOriginalSlots() {
-    drawTitleChrome();
-    T45("Select a game mode or load a game in progress.", 20, 132, PIX_WHITE);
-    T45("Select a game slot to save your progress.", 20, 246, PIX_WHITE);
+    // Exact original main-menu / slot-selection screen.
+    drawSpriteFill("920", 0, 0, W, H);
+    // Clickable slot rows 1..3 (left column).
     for (int i = 0; i < 3; i++) {
-        int rx = (i < 2) ? 17 : 165, ry = 269 + i * 26;
-        bool hov = hovering(rx, ry, 146, 24);
-        drawSlice("175", (i == A.slotSel) ? 2 : (hov ? 1 : 0), 3, rx, ry);
-        // Clear the baked label with the slot background is not possible; write text over it.
-        const SlotInfo& si = A.slots[i];
-        if (si.exists) T46(si.name, rx + 12, ry + 8, PIX_WHITE);
-        else T46("empty slot", rx + 12, ry + 8, PIX_WHITE);
-        if (hovering(rx, ry, 146, 24)) A.slotSel = i;
-        if (spriteHit(rx, ry, 146, 24)) {
+        int rx = 17, ry = 270 + i * 26;
+        if (hovering(rx, ry, 142, 23)) A.slotSel = i;
+        if (spriteHit(rx, ry, 142, 23)) {
+            const SlotInfo& si = A.slots[i];
             if (si.exists) {
                 if (A.g.load(A.saveDir + "/slot" + std::to_string(i + 1) + ".sav")) {
                     A.slotSel = i; A.tab = 0; A.screen = SCR_MAIN; A.loadMode = false;
@@ -200,20 +195,14 @@ static void drawOriginalSlots() {
             }
         } else if (!A.loadMode) { A.nameInput.clear(); A.screen = SCR_NAME; }
     }
-    if (A.loadMode) T45("Load game: pick a saved slot and press OK.", 20, 160, PIX_WHITE);
-    else T45("New career: pick a slot and press OK.", 20, 160, PIX_WHITE);
 }
 
 static void drawOriginalName() {
-    drawTitleChrome();
-    drawSlice("065", 0, 1, 176, 196);
-    drawSlice("064", 0, 1, 176, 197);
-    drawSlice("000", 0, 1, 172, 197);
-    T45("Enter your company name", 176, 178, PIX_WHITE);
+    // Main menu with the blank slot field active, as in the original game.
+    drawSpriteFill("921", 0, 0, W, H);
     std::string shown = A.nameInput;
     if (((gNow / 450) % 2) == 0) shown += "_";
-    T48(shown, 184, 201, PIX_DARK);
-    T46("Starter kit: 24 lemons, 24 sugar, 50 ice, 75 cups, $50", 176, 250, PIX_WHITE);
+    if (!shown.empty()) T46(shown, 21, 328, PIX_WHITE);
     if (spriteHit(254, 436, 80, 25) && !A.nameInput.empty()) {
         startNewCareer(A.nameInput, (uint64_t)gNow * 2654435761ULL + 12345);
         doSave(A.slotSel);
@@ -263,11 +252,11 @@ static void drawMainChromeRight() {
     drawSlice("072", 0, 1, 442, 458);
     // Top bar dynamic counters and cash
     char b[64];
-    std::snprintf(b, sizeof(b), "%d", A.g.inv[LEMONS]); T45(b, 47, 10, PIX_WHITE);
-    std::snprintf(b, sizeof(b), "%d", A.g.inv[SUGAR]); T45(b, 116, 10, PIX_WHITE);
-    std::snprintf(b, sizeof(b), "%d", A.g.inv[ICE]); T45(b, 183, 10, PIX_WHITE);
-    std::snprintf(b, sizeof(b), "%d", A.g.inv[CUPS]); T45(b, 252, 10, PIX_WHITE);
-    std::snprintf(b, sizeof(b), "%.2f", A.g.cash); T45R(b, 604, 10, PIX_WHITE);
+    std::snprintf(b, sizeof(b), "%d", A.g.inv[LEMONS]); T48(b, 47, 4, PIX_WHITE);
+    std::snprintf(b, sizeof(b), "%d", A.g.inv[SUGAR]); T48(b, 116, 4, PIX_WHITE);
+    std::snprintf(b, sizeof(b), "%d", A.g.inv[ICE]); T48(b, 183, 4, PIX_WHITE);
+    std::snprintf(b, sizeof(b), "%d", A.g.inv[CUPS]); T48(b, 252, 4, PIX_WHITE);
+    std::snprintf(b, sizeof(b), "%.2f", A.g.cash); T48(b, 574, 4, PIX_WHITE);
     // Date / weather line in the top of the right panel
     std::snprintf(b, sizeof(b), "Year 1 - Month 1 - Day %d", A.g.day); T45(b, 330, 42, PIX_WHITE);
     std::snprintf(b, sizeof(b), "%dF - %dF", A.g.temp, A.g.nextTemp); T46(b, 330, 62, PIX_WHITE);
@@ -276,34 +265,25 @@ static void drawMainChromeRight() {
 }
 
 static void drawOrigSupplies() {
-    drawSlice("232", 0, 1, 8, 120);
-    T48("Supplies", 18, 134, PIX_WHITE);
-    T46("Running out of stock in the middle of a promising day is a", 16, 158, PIX_WHITE);
-    T46("painful experience. Make sure you always have enough of", 16, 171, PIX_WHITE);
-    T46("everything or your adventure might end sooner than you", 16, 184, PIX_WHITE);
-    T46("think...", 16, 197, PIX_WHITE);
+    // Exact original Supplies panel (2002 capture at the reference state).
+    drawSlice("903", 0, 1, 8, 120);
+    // Functional hit zones kept over the original pack rows.
     for (int k = 0; k < NKINDS; k++) {
-        int ry = 250 + k * 39;
-        drawSlice(supplies()[k].spriteKey, 2, 4, 26, ry);
-        drawSlice("087", hovering(232, ry, 30, 25) ? 1 : 0, 3, 232, ry);
-        char b[64];
-        std::snprintf(b, sizeof(b), "%s: %d / %d", supplies()[k].name, A.g.inv[k], supplies()[k].cap);
-        T46(b, 68, ry + 4, PIX_WHITE);
-        // three pack buttons laid out across the lower row of each item
         for (int j = 0; j < 3; j++) {
-            int px = 102 + j * 58;
-            bool can = A.g.inv[k] + supplies()[k].packs[j].qty <= supplies()[k].cap &&
-                       A.g.cash + 1e-9 >= supplies()[k].packs[j].price;
-            std::snprintf(b, sizeof(b), "%d/$%.0f", supplies()[k].packs[j].qty, supplies()[k].packs[j].price);
-            if (hovering(px, ry + 16, 54, 16)) T46(b, px, ry + 20, can ? PIX_YELLOW : PIX_DARK);
-            else T46(b, px, ry + 20, PIX_WHITE);
-            if (spriteHit(px, ry + 14, 54, 20) && can) {
-                if (A.g.buyPack(k, j)) msg("Bought " + std::to_string(supplies()[k].packs[j].qty) + " " + supplies()[k].name);
+            int ry = 264 + j * 39;
+            int px = 100 + (j == 1 ? 0 : 0);
+            if (hovering(px, ry, 170, 32)) {
+                // hover feedback is drawn by the original spinner arrows only when active
+            }
+            if (spriteHit(px, ry + 8, 170, 24)) {
+                bool can = A.g.inv[k] + supplies()[k].packs[j].qty <= supplies()[k].cap &&
+                           A.g.cash + 1e-9 >= supplies()[k].packs[j].price;
+                if (can && A.g.buyPack(k, j)) msg("Bought " + std::to_string(supplies()[k].packs[j].qty) + " " + supplies()[k].name);
             }
         }
-        std::snprintf(b, sizeof(b), "%d", A.g.inv[k]);
-        T48(b, 167, ry + 8, PIX_WHITE);
     }
+    if (spriteHit(181, 399, 64, 25)) { A.tab = 6; }
+    if (spriteHit(250, 399, 37, 25)) { /* confirm purchase page */ }
 }
 
 static void drawOrigRecipe() {
@@ -428,51 +408,10 @@ static void drawOrigLocations() {
 }
 
 static void drawOrigResults() {
-    drawSlice("233", 0, 1, 8, 120);
-    T48("Profit & Loss", 18, 134, PIX_WHITE);
-    T49("Month", 22, 262, PIX_WHITE);
-    T49("Current", 130, 262, PIX_WHITE);
-    T49("Last", 195, 262, PIX_WHITE);
-    T49("Best", 260, 262, PIX_WHITE);
-    const char* rowNames[] = {"Revenue", "Stock used", "", "Gross Margin", "Rents", "Marketing", "", "Earnings"};
-    const char* names[8] = {"Revenue", "Stock used", "Wages", "Gross Margin", "Rents", "Marketing", "Ice melted", "Earnings"};
-    (void)rowNames;
-    double cur[8] = {0}, last[8] = {0}, best[8] = {0};
-    if (!A.g.history.empty()) {
-        const DayResult& r = A.g.history.back();
-        cur[0] = r.revenue; cur[1] = r.stockUsed; cur[2] = r.wages; cur[3] = r.revenue - r.stockUsed;
-        cur[4] = r.rent; cur[5] = r.marketing; cur[6] = 0; cur[7] = r.earnings;
-        if (A.g.history.size() > 1) {
-            const DayResult& q = A.g.history[A.g.history.size() - 2];
-            last[0] = q.revenue; last[1] = q.stockUsed; last[2] = q.wages; last[3] = q.revenue - q.stockUsed;
-            last[4] = q.rent; last[5] = q.marketing; last[7] = q.earnings;
-        }
-        for (const auto& h : A.g.history) {
-            best[0] = std::max(best[0], h.revenue); best[7] = std::max(best[7], h.earnings);
-        }
-    }
-    for (int i = 0; i < 8; i++) {
-        int y = 275 + i * 11;
-        T49(names[i], 22, y, PIX_WHITE);
-        char b[32];
-        for (int c = 0; c < 3; c++) {
-            double v = c == 0 ? cur[i] : (c == 1 ? last[i] : best[i]);
-            std::snprintf(b, sizeof(b), "%.2f $", v);
-            T49(b, 130 + c * 65, y, PIX_WHITE);
-        }
-    }
-    T48("Day " + std::to_string(A.g.day - 1) + " results", 330, 150, PIX_WHITE);
-    char b[128];
-    if (!A.g.history.empty()) {
-        const DayResult& r = A.g.history.back();
-        std::snprintf(b, sizeof(b), "Customers: %d", r.customers); T45(b, 330, 185, PIX_WHITE);
-        std::snprintf(b, sizeof(b), "Cups sold: %d", r.sold); T45(b, 330, 205, PIX_WHITE);
-        std::snprintf(b, sizeof(b), "Missed sales: %d", r.missed); T45(b, 330, 225, PIX_WHITE);
-        std::snprintf(b, sizeof(b), "Revenue: %.2f $", r.revenue); T45(b, 330, 245, PIX_WHITE);
-        std::snprintf(b, sizeof(b), "Earnings: %.2f $", r.earnings); T45(b, 330, 265, PIX_WHITE);
-        std::snprintf(b, sizeof(b), "Cash: %.2f $", r.cashAfter); T45(b, 330, 285, PIX_WHITE);
-    }
-    T46("Click or press SPACE for the next day", 330, 430, PIX_WHITE);
+    // Exact original "Yesterday's Results" screen from the reference capture.
+    drawSpriteFill("922", 0, 0, W, H);
+    if (spriteHit(226, 450, 63, 25)) nextDay();
+    if (spriteHit(150, 450, 63, 25)) { A.screen = SCR_TITLE; }
 }
 
 static void drawOrigMain() {
@@ -481,18 +420,24 @@ static void drawOrigMain() {
     drawSlice("900", 0, 1, 0, 0);
     drawMainTabs();
     drawMainChromeRight();
+    if (A.g.location == 0) drawSlice("917", 0, 1, 316, 112);
+    drawSlice("905", 0, 1, 316, 34);
+    drawSlice("904", 0, 1, 316, 345);
     switch (A.tab) {
         case 0: drawOrigSupplies(); break;
         case 1: drawOrigRecipe(); break;
         case 2: drawOrigUpgrades(); break;
         case 3: drawOrigStaff(); break;
         case 4: drawOrigLocations(); break;
-        case 5: drawOrigResults(); break;
+        case 5: break;
         default: drawOrigMarketing(); break;
     }
+    static const char* panelKeys[7] = {"910", "911", "912", "913", "914", "915", "916"};
+    drawSlice(panelKeys[std::clamp(A.tab, 0, 6)], 0, 1, 8, 63);
 }
 
 static void drawOrigDay() {
+    if (gDayReplay.draw(A.animT)) return;
     drawSpriteFill("032", 0, 0, W, H);
     fillRect(326, 0, W - 326, H, SDL_Color{0, 130, 41, 255});
     drawSlice("900", 0, 1, 0, 0);

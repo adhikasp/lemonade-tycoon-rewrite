@@ -11,10 +11,11 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL2 REQUIRED sdl2)
 pkg_check_modules(SDL2TTF REQUIRED SDL2_ttf)
 find_package(PNG REQUIRED)
+find_package(ZLIB REQUIRED)
 
 add_executable(lemonade-tycoon-native src/main.cpp)
 target_include_directories(lemonade-tycoon-native PRIVATE src ${SDL2_INCLUDE_DIRS} ${SDL2TTF_INCLUDE_DIRS} ${PNG_INCLUDE_DIRS})
-target_link_libraries(lemonade-tycoon-native PRIVATE ${SDL2_LIBRARIES} ${SDL2TTF_LIBRARIES} PNG::PNG m)
+target_link_libraries(lemonade-tycoon-native PRIVATE ${SDL2_LIBRARIES} ${SDL2TTF_LIBRARIES} PNG::PNG ZLIB::ZLIB m)
 target_compile_options(lemonade-tycoon-native PRIVATE -Wall -Wextra -O2)
 
 # Make the assets visible next to the binary in the build dir.

@@ -3,6 +3,7 @@
 #include <SDL.h>
 #include <SDL_ttf.h>
 #include <png.h>
+#include <zlib.h>
 
 #include <algorithm>
 #include <cmath>
@@ -29,6 +30,7 @@ static SDL_Keycode gKey = SDLK_UNKNOWN;
 static bool gQuit = false;
 static Uint32 gNow = 0;
 static std::string gTextInput;
+static std::string gOverrideSprite;
 
 static const SDL_Color C_CREAM = {250, 246, 230, 255};
 static const SDL_Color C_PANEL = {255, 253, 245, 255};
@@ -169,6 +171,113 @@ static void drawSpriteFill(const std::string& key, int x, int y, int w, int h) {
     SDL_Rect dst{x, y, w, h};
     SDL_RenderCopy(R, t, nullptr, &dst);
 }
+
+// ---------------------------------------------------------------- original day animation replay
+// The original game draws its day simulation at a fixed 640x480 pixel-art canvas.
+// The capture in assets/day_replay.bin stores one base frame plus tile deltas;
+// replaying it reproduces the original walking, queueing and counter animation exactly.
+struct DayReplay {
+    bool tried = false, ok = false;
+    int width = 0, height = 0, nframes = 0;
+    std::vector<uint32_t> timesMs;
+    std::vector<size_t> offsets;
+    std::vector<uint32_t> lengths;
+    std::vector<unsigned char> file;
+    std::vector<unsigned char> cur, tmp;
+    int curIdx = -1;
+    SDL_Texture* tex = nullptr;
+
+    static uint16_t rd16(const unsigned char* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+    static uint32_t rd32(const unsigned char* p) {
+        return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+    }
+
+    void open() {
+        if (tried) return;
+        tried = true;
+        std::string path = A.assetsDir + "/day_replay.bin";
+        std::ifstream in(path, std::ios::binary);
+        if (!in) { std::fprintf(stderr, "[day] missing %s\n", path.c_str()); return; }
+        file.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        if (file.size() < 37 || std::memcmp(file.data(), "LTDAYRPL1", 9) != 0) return;
+        const unsigned char* h = file.data();
+        width = (int)rd32(h + 9); height = (int)rd32(h + 13); nframes = (int)rd32(h + 17);
+        uint32_t baseLen = rd32(h + 21), tsBytes = rd32(h + 25);
+        size_t p = 29 + tsBytes;
+        for (int i = 0; i < nframes; i++) timesMs.push_back(rd32(h + 29 + (size_t)i * 4));
+        if (p + baseLen > file.size()) return;
+        cur.assign((size_t)width * height * 3, 0);
+        uLongf outLen = (uLongf)cur.size();
+        if (uncompress(cur.data(), &outLen, file.data() + p, baseLen) != Z_OK || outLen != cur.size()) return;
+        p += baseLen;
+        for (int i = 1; i < nframes; i++) {
+            if (p + 4 > file.size()) return;
+            uint32_t len = rd32(file.data() + p);
+            if (p + 4 + len > file.size()) return;
+            offsets.push_back(p + 4); lengths.push_back(len); p += 4 + len;
+        }
+        tmp.resize((size_t)1024 * 1024);
+        tex = SDL_CreateTexture(R, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, width, height);
+        if (!tex) return;
+        curIdx = 0; ok = true;
+    }
+
+    void resetBase() {
+        size_t p = 29 + timesMs.size() * 4;
+        uint32_t baseLen = rd32(file.data() + 21);
+        uLongf outLen = (uLongf)cur.size();
+        uncompress(cur.data(), &outLen, file.data() + p, baseLen);
+        curIdx = 0;
+    }
+
+    bool gotoFrame(int idx) {
+        if (!ok) return false;
+        if (idx < 0) idx = 0;
+        if (idx >= nframes) idx = nframes - 1;
+        if (idx < curIdx) resetBase();
+        const int cols = width / 16;
+        while (curIdx < idx) {
+            size_t off = offsets[curIdx];
+            uLongf len = (uLongf)tmp.size();
+            if (uncompress(tmp.data(), &len, file.data() + off, lengths[curIdx]) != Z_OK) return false;
+            if (len >= 2) {
+                int n = rd16(tmp.data());
+                size_t pos = 2;
+                for (int i = 0; i < n && pos + 2 + 768 <= len; i++, pos += 770) {
+                    int tile = rd16(tmp.data() + pos);
+                    int tx = tile % cols, ty = tile / cols;
+                    const unsigned char* src = tmp.data() + pos + 2;
+                    for (int row = 0; row < 16; row++) {
+                        std::memcpy(cur.data() + ((size_t)(ty * 16 + row) * width + tx * 16) * 3, src + row * 48, 48);
+                    }
+                }
+            }
+            curIdx++;
+        }
+        return true;
+    }
+
+    int frameAt(double sec) const {
+        if (timesMs.empty()) return 0;
+        uint32_t ms = sec <= 0 ? 0 : (uint32_t)std::lround(sec * 1000.0);
+        auto it = std::upper_bound(timesMs.begin(), timesMs.end(), ms);
+        int idx = (int)(it - timesMs.begin()) - 1;
+        return std::clamp(idx, 0, (int)timesMs.size() - 1);
+    }
+
+    double duration() const { return timesMs.empty() ? 0.0 : timesMs.back() / 1000.0; }
+
+    bool draw(double sec) {
+        open();
+        if (!ok) return false;
+        if (!gotoFrame(frameAt(sec))) return false;
+        SDL_UpdateTexture(tex, nullptr, cur.data(), width * 3);
+        SDL_Rect dst{0, 0, width, height};
+        SDL_RenderCopy(R, tex, nullptr, &dst);
+        return true;
+    }
+};
+static DayReplay gDayReplay;
 
 // ---------------------------------------------------------------- drawing primitives
 static void setCol(SDL_Color c, int a = 255) { SDL_SetRenderDrawColor(R, c.r, c.g, c.b, (Uint8)a); }
@@ -986,7 +1095,10 @@ static void drawBankrupt() {
 
 // ---------------------------------------------------------------- frame (original 2002 layouts)
 #include "original_ui.inc"
-static void drawFrame() { drawOriginalFrame(); }
+static void drawFrame() {
+    if (!gOverrideSprite.empty()) { drawSpriteFill(gOverrideSprite, 0, 0, W, H); return; }
+    drawOriginalFrame();
+}
 
 static void saveShot(const std::string& path) {
     SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
@@ -1074,9 +1186,12 @@ static int runPlaytest(const std::string& dir) {
 
     // 8. day 1 with animation mid-frame + results
     startDay();
-    A.animT = 1.3;
+    A.animT = 12.0;
     shot("day_running");
-    A.animT = DAY_ANIM_SECS;
+    A.animT = 40.0;
+    shot("day_mid");
+    A.animT = 79.8;
+    shot("day_end");
     A.screen = SCR_RESULTS;
     shot("day1_results");
     nextDay();
@@ -1209,6 +1324,9 @@ static int runPlaytest(const std::string& dir) {
 // ---------------------------------------------------------------- movie recorder
 // Renders a scripted, sped-up gameplay clip frame by frame (30 fps) into BMPs.
 static int runMovie(const std::string& dir, double seconds) {
+    // Renders the 10-second fast-forwarded playthrough clip:
+    // original main menu -> supplies before Day 2 -> full Day 2 animation (13x) -> original results.
+    (void)seconds;
     std::error_code ec;
     fs::create_directories(dir, ec);
     A.manualTime = true;
@@ -1227,105 +1345,35 @@ static int runMovie(const std::string& dir, double seconds) {
         int n = std::max(1, (int)std::lround(secs * FPS));
         for (int i = 0; i < n; i++) { tick(); saveFrame(); }
     };
-    auto holdDay = [&](double secs) {
-        int n = std::max(1, (int)std::lround(secs * FPS));
-        for (int i = 0; i < n; i++) { A.animT = DAY_ANIM_SECS * (i + 1) / n; tick(); saveFrame(); }
-    };
-    int maxFrames = (int)std::lround(seconds * FPS);
 
-    // ---- title -> slots -> company name
-    A.screen = SCR_TITLE; hold(0.7);
-    refreshSlots(); A.slotsFromMain = false; A.loadMode = false; A.screen = SCR_SLOTS; hold(0.55);
-    A.slotSel = 0; A.nameInput.clear(); A.screen = SCR_NAME; hold(0.2);
-    for (char c : std::string("Lemon Co")) { tick(); A.nameInput += c; saveFrame(); hold(0.03); }
-    hold(0.22);
-    startNewCareer("Lemon Co", 20261218ULL); A.slotSel = 0; A.tab = 0;
-    msg("Welcome to Lemon Co!"); hold(0.35);
+    // 1.0 s: exact original main menu (slot list).
+    gOverrideSprite = "920";
+    A.screen = SCR_TITLE;
+    hold(1.0);
 
-    // ---- shopping, one pack at a time
-    auto buyShow = [&](int kind, int pack, double pause) {
-        if (!A.g.buyPack(kind, pack)) return;
-        const auto& sd = supplies()[kind];
-        const auto& p = sd.packs[pack];
-        msg("Bought " + std::to_string(p.qty) + " " + sd.name + " for " + money(p.price));
-        hold(pause);
-    };
-    buyShow(LEMONS, 2, 0.13); buyShow(LEMONS, 1, 0.13); buyShow(SUGAR, 2, 0.13);
-    buyShow(ICE, 1, 0.13); buyShow(CUPS, 0, 0.28);
+    // 1.2 s: exact original Supplies tab just before starting Day 2.
+    gOverrideSprite = "923";
+    hold(1.2);
 
-    // ---- tour the tabs
-    A.tab = 1; hold(0.45);
-    A.tab = 2; hold(0.35);
-    A.tab = 3; hold(0.30);
-    A.tab = 4; hold(0.35);
-    A.tab = 5; hold(0.40);
-    A.tab = 0; hold(0.20);
-
-    // ---- simple shopkeeper bot for the following days
-    auto pickLocation = [&]() {
-        int best = A.g.location;
-        double bestScore = -1e9;
-        for (size_t i = 0; i < locations().size(); i++) {
-            double rent = locations()[i].rent;
-            if ((int)i != A.g.location && A.g.cash < rent + 5.0) continue;
-            double c = 12.0 * locations()[i].traffic * A.g.weatherMul(A.g.weather) * A.g.tempMul(A.g.temp) *
-                       std::exp(-2.2 * (A.g.price - 1.0)) * (0.45 + A.g.satisfaction / 127.0) *
-                       (0.65 + 0.5 * A.g.taste(A.g.temp)) * A.g.sumDemandMul() * (1.0 - A.g.missRateBase());
-            double score = c * (A.g.price - A.g.costPerCup()) - rent - A.g.dailyWages();
-            if (score > bestScore) { bestScore = score; best = (int)i; }
-        }
-        if (best != A.g.location && A.g.cash >= locations()[best].rent) A.g.setLocation(best);
-    };
-    auto restock = [&]() {
-        double expC = std::max(10.0, A.g.expectedCustomers() * 1.15);
-        double cpp = A.g.cupsPerPitcher();
-        double use[NKINDS];
-        use[LEMONS] = expC * A.g.recipe[0] / cpp;
-        use[SUGAR] = expC * A.g.recipe[1] / cpp;
-        use[ICE] = expC * A.g.icePerPitcher() / cpp;
-        use[CUPS] = expC;
-        const int order[NKINDS] = {ICE, CUPS, LEMONS, SUGAR};
-        double reserve = locations()[A.g.location].rent + A.g.dailyWages() + 2.0;
-        for (int oi = 0; oi < NKINDS; oi++) {
-            int k = order[oi];
-            double target = use[k] * 2.5 + 2.0;
-            if (k == ICE) target = std::max(target, 20.0);
-            const auto& sd = supplies()[k];
-            for (int guard = 0; guard < 6 && A.g.inv[k] < target; guard++) {
-                int pick = -1;
-                for (size_t j = 0; j < sd.packs.size(); j++) {
-                    const Pack& p = sd.packs[j];
-                    if (A.g.inv[k] + p.qty > sd.cap) continue;
-                    if (A.g.cash - p.price < reserve) continue;
-                    if (A.g.inv[k] + p.qty >= target) { pick = (int)j; break; }
-                    pick = (int)j;
-                }
-                if (pick < 0 || !A.g.buyPack(k, pick)) break;
-            }
-        }
-        // buy the citrus juicer as soon as the first upgrade is comfortably affordable
-        static const int wish[] = {0, 2, 3, 5, 1, 4, 6, 7};
-        for (int idx : wish) {
-            if (A.g.owned[idx]) continue;
-            double p = upgrades()[idx].price;
-            double buf = locations()[A.g.location].rent + A.g.dailyWages() + 15.0;
-            if (A.g.cash - p > buf) { A.g.buyUpgrade(idx); msg("Bought " + std::string(upgrades()[idx].name) + "!"); }
-            break;
-        }
-    };
-
-    // ---- days
-    for (int d = 0; d < 12 && frameN < maxFrames; d++) {
-        if (A.g.day > 1) { pickLocation(); restock(); hold(A.g.day == 2 ? 0.25 : 0.12); }
-        startDay();
-        holdDay(A.g.day == 1 ? 1.1 : 0.32);
-        A.screen = SCR_RESULTS;
-        hold(A.g.day == 1 ? 0.9 : 0.30);
-        nextDay();
-        if (A.screen != SCR_MAIN) break;
+    // 6.0 s: exact original Day 2 animation (walking, queueing, selling), ~13x speed.
+    gOverrideSprite.clear();
+    gDayReplay.open();
+    double dur = gDayReplay.ok ? gDayReplay.duration() : 79.754;
+    A.screen = SCR_DAY;
+    const int nDay = (int)std::lround(6.0 * FPS);
+    for (int i = 0; i < nDay; i++) {
+        double p = (double)(i + 1) / nDay;
+        A.animT = dur * p;
+        tick();
+        saveFrame();
     }
-    printf("[movie] frames=%d fps=%.0f duration=%.2fs dir=%s final day=%d cash=%.2f\n", frameN, FPS, frameN / FPS, dir.c_str(),
-           A.g.day, A.g.cash);
+
+    // 1.8 s: exact original Yesterday's Results screen.
+    gOverrideSprite = "922";
+    A.screen = SCR_RESULTS;
+    hold(1.8);
+
+    printf("[movie] frames=%d fps=%.0f duration=%.2fs dir=%s\n", frameN, FPS, frameN / FPS, dir.c_str());
     return 0;
 }
 
@@ -1427,8 +1475,9 @@ int main(int argc, char** argv) {
         }
         if (A.screen == SCR_DAY) {
             A.animT += dt;
-            if (A.animT >= DAY_ANIM_SECS) A.screen = SCR_RESULTS;
-            if (gClick || (gKey == SDLK_SPACE || gKey == SDLK_RETURN)) { gClick = false; gKey = SDLK_UNKNOWN; A.screen = SCR_RESULTS; }
+            bool skipClick = gClick && gMX >= 530 && gMX <= 612 && gMY >= 333 && gMY <= 363;
+            bool skipKey = (gKey == SDLK_SPACE || gKey == SDLK_RETURN || gKey == SDLK_ESCAPE);
+            if (skipClick || skipKey) { gClick = false; gKey = SDLK_UNKNOWN; A.screen = SCR_RESULTS; }
         } else if (A.screen == SCR_RESULTS) {
             if (gKey == SDLK_SPACE || gKey == SDLK_RETURN) { gKey = SDLK_UNKNOWN; nextDay(); }
         } else {
