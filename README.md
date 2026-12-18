@@ -1,6 +1,6 @@
 # Lemonade Tycoon — native rewrite
 
-A from-scratch, native C++17 + SDL2 reimplementation of **Lemonade Tycoon** (2002, Hexacto / Jamdat, PC v1.1.4), built by reverse-engineering the original game as a reference.
+A from-scratch, native C++26-preview + SDL3 reimplementation of **Lemonade Tycoon** (2002, Hexacto / Jamdat, PC v1.1.4), built by reverse-engineering the original game as a reference.
 
 This is a **private** repo: the sprites in `assets/sprites/` are extracted from the original game for reference and must not be redistributed.
 
@@ -8,13 +8,32 @@ This is a **private** repo: the sprites in `assets/sprites/` are extracted from 
 
 ## Build & run
 
-Dependencies (Linux): `cmake`, `g++` (C++17), `sdl2` (or sdl2-compat), `SDL2_ttf`, `libpng`, `zlib`.
+Dependencies (Linux): CMake 3.25+ (with compiler dialect support), a recent C++ compiler and standard library, SDL3 3.4+, libpng, and zlib. GCC 16 with libstdc++ is the reference C++26-preview toolchain. C++23 is the published ISO standard; C++26 is still a draft.
+
+See [C++ modernization notes](docs/CXX_MODERNIZATION.md) for the verified toolchain, architecture, and before/after checks.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
+ctest --test-dir build --output-on-failure
 ./build/lemonade-tycoon-native            # play (runs from the repo root, finds ./assets)
 ```
+
+If your compiler/library has C++23 but not C++26 preview support, configure a separate build:
+
+```bash
+cmake -S . -B build/cxx23 -DLT_CXX_STANDARD=23
+cmake --build build/cxx23 -j
+ctest --test-dir build/cxx23 --output-on-failure
+```
+
+For logic tests without SDL, fonts, or the game assets, configure with
+`-DLT_BUILD_GAME=OFF` (zlib is still needed for the replay decoder).
+The CTest suite covers deterministic game rules, the version-1 save codec against a C++17 fixture,
+malformed saves and replay frames, and a full headless SDL campaign when the game target is enabled.
+C++26 uses checked `std::span::at` in the decoder when the standard library provides it; C++23 uses the
+same record-boundary validation. C++23 `std::expected`, range chunking and enumeration make format errors
+and table traversal explicit without changing game rules.
 
 The binary looks for assets in `$LT_ASSETS`, `./assets`, or next to the executable (`build/assets` is symlinked to the repo's `assets/`). Assets can be the original 640×480 set or a remastered set with a `scale.txt` (2× or 6×); the renderer reads the scale automatically. Saves go to `$XDG_DATA_HOME/lemonade-tycoon-native/slot{1,2,3}.sav` (override the directory with `LT_DATA_DIR`).
 
@@ -40,7 +59,7 @@ uv run tools/remaster/upscale.py --scale 6   # -> assets/upscale_6x (3840x2880)
 LT_ASSETS=assets/upscale_6x ./build/lemonade-tycoon-native
 ```
 
-The renderer reads `scale.txt` from the asset dir and renders at that multiple of the 640×480 logical canvas. 6× is two deterministic xBR passes (`xbr=n=3` then `xbr=n=2`) with the same RGBA key-decontamination pass; TTF text is rendered at the target scale. On a 16:9 4K display the 3840×2880 4:3 canvas runs fullscreen letterboxed at 2880×2160 with centred side bars; headless `--playtest` and `--movie` capture the full 3840×2880 canvas. The 2× and 6× rebuilds are byte-reproducible and the 1× renderer output is unchanged.
+The renderer reads `scale.txt` from the asset dir and renders at that multiple of the 640×480 logical canvas. 6× is two deterministic xBR passes (`xbr=n=3` then `xbr=n=2`) with the same RGBA key-decontamination pass. On a 16:9 4K display the 3840×2880 4:3 canvas runs fullscreen letterboxed at 2880×2160 with centred side bars; headless `--playtest` and `--movie` capture the full 3840×2880 canvas. The 2× and 6× rebuilds are byte-reproducible and the 1× renderer output is unchanged.
 
 ### Scripted playtest
 
@@ -114,8 +133,12 @@ Scripted campaign, seed `20261218`, 30 days (full ledger in `docs/playtest-log.t
 
 ```
 src/data.h      game data tables (supplies, upgrades, staff, locations, marketing)
-src/game.h      state, day simulation, save/load
-src/main.cpp    SDL2 app: screens, immediate-mode UI, PNG sprite loading, scaling, playtest/movie drivers
+src/game.*      deterministic state and day simulation, independent of SDL
+src/save.*      version-1 save serialization, validation and slot metadata
+src/replay.*    bounded RGB animation decode and seeking, independent of SDL
+src/main.cpp    SDL3 shell, graphics assets, input, playtest/movie drivers
+src/original_ui.inc  original-look scene layouts
+tests/         CTest rules/codec cases and SDL campaign regression
 assets/sprites  original sprites extracted from Lemonade.RB (magenta = transparent)
 assets/fonts    Liberation Sans (OFL) for UI text
 assets/remaster editable SVG/BDF/APNG source assets + manifest
@@ -134,7 +157,7 @@ See [docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md) for how the origi
 ## Not done / known limits
 
 - No sound (the original uses FMOD; the rewrite is silent).
-- The day animation replays the original 640×480 capture (filtered-scaled at 2×/6×); static sprites use xBR and TTFs render at target resolution.
+- The day animation replays the original 640×480 capture (filtered-scaled at 2×/6×); static sprites use xBR and the original bitmap fonts retain their pixel look.
 - Weather trends/month-end (day % 30), loans, and the original's full event/tip set are not reproduced.
 - Some rules are calibrated approximations (documented in `docs/GAME_RULES.md`), not a bit-faithful port of the original assembly.
 - Sprites are reused from the extracted original art; no original executable code is used.

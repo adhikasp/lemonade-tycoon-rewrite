@@ -61,7 +61,7 @@ static int pixText(char f, const std::string& s, int x, int yTop, SDL_Color col,
                 if (((bits >> x2) & 1u) == 0) { x2++; continue; }
                 int x3 = x2;
                 while (x3 < g->w && ((bits >> x3) & 1u)) x3++;
-                SDL_Rect rc{cx + x2, gy + r, x3 - x2, 1};
+                SDL_FRect rc{float(cx + x2), float(gy + r), float(x3 - x2), 1};
                 SDL_RenderFillRect(R, &rc);
                 x2 = x3;
             }
@@ -83,89 +83,19 @@ static int pixText(char f, const std::string& s, int x, int yTop, SDL_Color col,
 static void drawSlice(const std::string& key, int state, int nstates, int x, int y) {
     SDL_Texture* t = tex(key);
     if (!t) return;
-    int w = 0, h = 0;
-    SDL_QueryTexture(t, nullptr, nullptr, &w, &h);
-    w /= gAssetScale; h /= gAssetScale;
+    const int w = t->w / gAssetScale, h = t->h / gAssetScale;
     if (nstates < 1) nstates = 1;
     int sh = h / nstates;
     if (state < 0) state = 0;
     if (state >= nstates) state = nstates - 1;
-    SDL_Rect src{0, state * sh * gAssetScale, w * gAssetScale, sh * gAssetScale};
-    SDL_Rect dst{x, y, w, sh};
-    SDL_RenderCopy(R, t, &src, &dst);
+    SDL_FRect src{0, float(state * sh * gAssetScale), float(w * gAssetScale), float(sh * gAssetScale)};
+    SDL_FRect dst{float(x), float(y), float(w), float(sh)};
+    SDL_RenderTexture(R, t, &src, &dst);
 }
 
 static bool spriteHit(int x, int y, int w, int h) { return hit(x, y, w, h); }
 
 // ------------------------------------------------------------------ title chrome
-static void drawTitleChrome() {
-    drawSpriteFill("032", 0, 0, W, H);
-    drawSlice("178", 0, 1, 320, 25);
-    // Top mode icon buttons (6 x 40x50 slices at y62)
-    static const char* topKeys[6] = {"170", "169", "177", "167", "165", "174"};
-    static const int topX[6] = {8, 72, 114, 152, 190, 230};
-    static const char* topLbl[6] = {"play!", "options", "LSX", "help", "credit", "quit"};
-    for (int i = 0; i < 6; i++) {
-        bool hov = hovering(topX[i], 62, 40, 50);
-        drawSlice(topKeys[i], hov ? 1 : 0, 4, topX[i], 62);
-        T46(topLbl[i], topX[i] + 20, 98, PIX_WHITE);
-    }
-    // Main buttons
-    bool hov1 = hovering(15, 174, 75, 50), hov3 = hovering(171, 174, 61, 50);
-    drawSlice("172", hov1 ? 1 : 0, 3, 15, 174);
-    drawSlice("173", 0, 3, 93, 174);
-    drawSlice("171", hov3 ? 1 : 0, 3, 171, 174);
-    T46("new career", 20, 209, PIX_WHITE);
-    T46("new challenge", 95, 209, PIX_WHITE);
-    T46("load game", 175, 209, PIX_WHITE);
-    // Right hall-of-fame panel and frame pieces
-    drawSlice("163", 0, 1, 325, 120);
-    drawSlice("214", 0, 1, 316, 112);
-    drawSlice("212", 0, 1, 316, 125);
-    drawSlice("213", 0, 1, 632, 125);
-    drawSlice("211", 0, 1, 316, 281);
-    // Score rows / left slot boxes
-    for (int r = 0; r < 4; r++) {
-        for (int c = 0; c < 2; c++) {
-            int bx = c ? 165 : 17, by = 269 + (r & 1) * 26 + (r / 2) * 52;
-            drawSlice("175", 0, 3, bx, by);
-        }
-    }
-    drawSlice("149", 0, 3, 17, 269);
-    drawSlice("176", 0, 3, 17, 295);
-    drawSlice("108", 0, 1, 150, 276);
-    drawSlice("108", 0, 1, 150, 303);
-    // Hall of fame labels
-    T49("Highest Revenues in a", 330, 239, PIX_WHITE);
-    T49("Month", 330, 251, PIX_WHITE);
-    T49("Highest Earnings in a", 485, 239, PIX_WHITE);
-    T49("Month", 485, 251, PIX_WHITE);
-    T49("Overall: Longest Lifespan", 330, 314, PIX_WHITE);
-    T49("Overall: Best Day", 485, 314, PIX_WHITE);
-    T49("Challenge: Highest", 330, 365, PIX_WHITE);
-    T49("Earnings", 330, 381, PIX_WHITE);
-    T49("Highest GPM in a Month", 485, 391, PIX_WHITE);
-    T49("Total Cups Sold", 330, 432, PIX_WHITE);
-    T49("No high score yet in this", 330, 264, PIX_WHITE);
-    T49("category.", 330, 277, PIX_WHITE);
-    T49("No high score yet in this", 485, 264, PIX_WHITE);
-    T49("category.", 485, 277, PIX_WHITE);
-    T49("Company name: LEMCO", 330, 329, PIX_WHITE);
-    T49("1 days", 330, 340, PIX_WHITE);
-    T49("Cups sold: 12", 485, 340, PIX_WHITE);
-    T49("Earnings: 6.04 $", 485, 352, PIX_WHITE);
-    T49("Temperature: 69F", 485, 365, PIX_WHITE);
-    T49("No high score yet in this", 330, 395, PIX_WHITE);
-    T49("category.", 330, 408, PIX_WHITE);
-    T49("No high score yet in this", 485, 405, PIX_WHITE);
-    T49("category.", 485, 418, PIX_WHITE);
-    T49("Cups sold: 12", 330, 447, PIX_WHITE);
-    T46("Version 1.1.4", 570, 95, PIX_WHITE);
-    drawSlice("015", 0, 2, 184, 436);
-    drawSlice("078", 0, 3, 254, 436);
-    T48("CANCEL", 193, 442, PIX_WHITE);
-    T48("OK", 274, 442, PIX_WHITE);
-}
 
 static void drawOriginalTitle() { drawSpriteFill("920", 0, 0, W, H); }
 
@@ -179,7 +109,7 @@ static void drawOriginalSlots() {
         if (spriteHit(rx, ry, 142, 23)) {
             const SlotInfo& si = A.slots[i];
             if (si.exists) {
-                if (A.g.load(A.saveDir + "/slot" + std::to_string(i + 1) + ".sav")) {
+                if (loadCareer(A.saveDir + "/slot" + std::to_string(i + 1) + ".sav")) {
                     A.slotSel = i; A.tab = 0; A.screen = SCR_MAIN; A.loadMode = false;
                 }
             } else if (!A.loadMode) {
@@ -191,7 +121,7 @@ static void drawOriginalSlots() {
     if (spriteHit(254, 436, 80, 25)) {
         const SlotInfo& si = A.slots[A.slotSel];
         if (si.exists) {
-            if (A.g.load(A.saveDir + "/slot" + std::to_string(A.slotSel + 1) + ".sav")) {
+            if (loadCareer(A.saveDir + "/slot" + std::to_string(A.slotSel + 1) + ".sav")) {
                 A.tab = 0; A.screen = SCR_MAIN; A.loadMode = false;
             }
         } else if (!A.loadMode) { A.nameInput.clear(); A.screen = SCR_NAME; }
@@ -219,9 +149,8 @@ static void drawMainTabs() {
         {"226", 182, 4, 6}, {"227", 238, 4, 1}, {"224", 276, 4, 0},
     };
     for (const auto& td : tabs) {
-        int w = 0, h = 0;
-        if (SDL_Texture* t = tex(td.key)) SDL_QueryTexture(t, nullptr, nullptr, &w, &h);
-        w /= gAssetScale; h /= gAssetScale;
+        const auto* texture = tex(td.key);
+        const int w = texture ? texture->w / gAssetScale : 0;
         bool act = A.tab == td.id;
         bool hov = hovering(td.x, 63, w, 50);
         drawSlice(td.key, act ? td.ns - 1 : (hov ? 1 : 0), td.ns, td.x, 63);
