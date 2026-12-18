@@ -32,6 +32,22 @@ LT_ASSETS=build/remaster_assets ./build/lemonade-tycoon-native
 
 See [assets/remaster/README.md](assets/remaster/README.md) for the format details, source regeneration and the upscaling workflow.
 
+### High-DPI / 4K-width upscaled assets
+
+Deterministic xBR pixel-art upscales of all 78 sprites (no AI hallucination;
+text stays crisp, magenta-keyed sprites keep RGBA edges):
+
+```bash
+uv run tools/remaster/upscale.py --scale 2   # -> assets/upscale_2x (1280x960)
+uv run tools/remaster/upscale.py --scale 6   # -> assets/upscale_6x (3840x2880)
+LT_ASSETS=assets/upscale_6x ./build/lemonade-tycoon-native
+```
+
+The renderer reads `scale.txt` from the asset dir and renders at that multiple
+of the 640x480 logical canvas. At 6x on a 16:9 4K display it runs fullscreen and
+letterboxes the 4:3 canvas (2880x2160) with black side bars; headless `--playtest`
+and `--movie` capture the full 3840x2880 canvas.
+
 ### Scripted playtest
 
 ```bash

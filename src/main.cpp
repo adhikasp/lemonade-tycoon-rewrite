@@ -33,6 +33,7 @@ static std::string gTextInput;
 static std::string gOverrideSprite;
 static int gAssetScale = 1;
 static int gRenderScale = 1;
+static int gEventDiv = 1;
 
 static const SDL_Color C_CREAM = {250, 246, 230, 255};
 static const SDL_Color C_PANEL = {255, 253, 245, 255};
@@ -92,7 +93,7 @@ static std::string findAssetsDir() {
 static int readAssetScale(const std::string& dir) {
     std::ifstream f(dir + "/scale.txt");
     int s = 1;
-    if (f >> s && s >= 1 && s <= 4) return s;
+    if (f >> s && s >= 1 && s <= 8) return s;
     return 1;
 }
 
@@ -1112,7 +1113,10 @@ static void drawFrame() {
 }
 
 static void saveShot(const std::string& path) {
-    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, W * gRenderScale, H * gRenderScale, 32, SDL_PIXELFORMAT_ARGB8888);
+    int ow = 0, oh = 0;
+    SDL_GetRendererOutputSize(R, &ow, &oh);
+    if (ow <= 0 || oh <= 0) { ow = W * gRenderScale; oh = H * gRenderScale; }
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, ow, oh, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!s) return;
     SDL_RenderReadPixels(R, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
     SDL_SaveBMP(s, path.c_str());
@@ -1411,15 +1415,36 @@ int main(int argc, char** argv) {
     gAssetScale = readAssetScale(A.assetsDir);
     gRenderScale = gAssetScale;
     int outW = W * gRenderScale, outH = H * gRenderScale;
+    int winW = gRenderScale > 1 ? outW : (headlessPlaytest ? W : 960);
+    int winH = gRenderScale > 1 ? outH : (headlessPlaytest ? H : 720);
+    bool fullscreenLogical = false;
     if (gRenderScale > 1) wflags = headlessPlaytest ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN;
+    if (!headlessPlaytest && gRenderScale > 1) {
+        SDL_DisplayMode dm;
+        if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && (outW > dm.w || outH > dm.h)) {
+            // 4K-width 4:3 canvas (3840x2880) is taller than a 16:9 display:
+            // fullscreen it and let SDL letterbox the 640x480 logical canvas.
+            fullscreenLogical = true;
+            wflags = SDL_WINDOW_FULLSCREEN_DESKTOP;
+            winW = dm.w; winH = dm.h;
+        }
+    }
+    if (fullscreenLogical) SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
     WIN = SDL_CreateWindow("Lemonade Tycoon — native", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                           gRenderScale > 1 ? outW : (headlessPlaytest ? W : 960),
-                           gRenderScale > 1 ? outH : (headlessPlaytest ? H : 720), wflags);
+                           winW, winH, wflags);
     if (!WIN) { fprintf(stderr, "CreateWindow: %s\n", SDL_GetError()); return 1; }
     R = SDL_CreateRenderer(WIN, -1, headlessPlaytest ? SDL_RENDERER_SOFTWARE : (SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC));
     if (!R) R = SDL_CreateRenderer(WIN, -1, SDL_RENDERER_SOFTWARE);
-    if (gRenderScale > 1) SDL_RenderSetScale(R, (float)gRenderScale, (float)gRenderScale);
-    else SDL_RenderSetLogicalSize(R, W, H);
+    if (fullscreenLogical) {
+        SDL_RenderSetLogicalSize(R, W, H);
+        gEventDiv = 1;
+    } else if (gRenderScale > 1) {
+        SDL_RenderSetScale(R, (float)gRenderScale, (float)gRenderScale);
+        gEventDiv = gRenderScale;
+    } else {
+        SDL_RenderSetLogicalSize(R, W, H);
+        gEventDiv = 1;
+    }
 
     scanSprites();
     {
@@ -1456,9 +1481,9 @@ int main(int argc, char** argv) {
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
                 case SDL_QUIT: gQuit = true; break;
-                case SDL_MOUSEMOTION: gMX = e.motion.x / gRenderScale; gMY = e.motion.y / gRenderScale; break;
+                case SDL_MOUSEMOTION: gMX = e.motion.x / gEventDiv; gMY = e.motion.y / gEventDiv; break;
                 case SDL_MOUSEBUTTONDOWN:
-                    if (e.button.button == 1) { gClick = true; gMX = e.button.x / gRenderScale; gMY = e.button.y / gRenderScale; }
+                    if (e.button.button == 1) { gClick = true; gMX = e.button.x / gEventDiv; gMY = e.button.y / gEventDiv; }
                     break;
                 case SDL_KEYDOWN:
                     if (e.key.repeat) break;
