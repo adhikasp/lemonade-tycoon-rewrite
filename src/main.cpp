@@ -21,6 +21,8 @@
 #include "game.h"
 #include "save.h"
 #include "replay.h"
+#include "mcp_game.h"
+#include "mcp_transport.h"
 
 namespace fs = std::filesystem;
 using namespace lt;
@@ -232,11 +234,20 @@ static void ensureDataDir() {
     fs::create_directories(A.saveDir, ec);
 }
 
-static void doSave(int slot) {
+static fs::path slotPath(int slot) {
+    return fs::path(A.saveDir) / ("slot" + std::to_string(slot + 1) + ".sav");
+}
+
+static bool doSave(int slot) {
     ensureDataDir();
-    std::string p = A.saveDir + "/slot" + std::to_string(slot + 1) + ".sav";
-    if (saveGame(p, A.g)) { A.slotSel = slot; refreshSlots(); msg("Saved to slot " + std::to_string(slot + 1)); }
-    else msg("Could not write save file!");
+    if (!saveGame(slotPath(slot), A.g)) {
+        msg("Could not write save file!");
+        return false;
+    }
+    A.slotSel = slot;
+    refreshSlots();
+    msg("Saved to slot " + std::to_string(slot + 1));
+    return true;
 }
 
 static void startNewCareer(const std::string& name, uint64_t seedVal) {
@@ -260,6 +271,61 @@ static void nextDay() {
     if (A.g.bankrupt()) { A.screen = SCR_BANKRUPT; return; }
     A.tab = 0;
     A.screen = SCR_MAIN;
+}
+
+static mcp::GamePort liveGamePort() {
+    return {
+        .state = A.g,
+        .phase = [] {
+            using mcp::Phase;
+            switch (A.screen) {
+                case SCR_TITLE: return Phase::title;
+                case SCR_SLOTS: return A.slotsFromMain ? Phase::setup : Phase::title;
+                case SCR_NAME: return Phase::setup;
+                case SCR_MAIN: return Phase::planning;
+                case SCR_DAY: return Phase::animation;
+                case SCR_RESULTS: return Phase::results;
+                case SCR_BANKRUPT: return Phase::bankrupt;
+                default: return Phase::setup;
+            }
+        },
+        .newCareer = [](std::string_view name, std::uint64_t seed) {
+            ensureDataDir();
+            for (int i = 0; i < 3; ++i) {
+                std::error_code error;
+                const auto entry = fs::symlink_status(slotPath(i), error);
+                if (entry.type() != fs::file_type::not_found ||
+                    (error && error != std::errc::no_such_file_or_directory)) continue;
+                auto game = A.g;
+                game.reset(std::string(name), seed ? seed : SDL_GetTicks() * 2654435761ULL + 12345);
+                if (!saveGame(slotPath(i), game)) return false;
+                A.g = std::move(game);
+                A.slotSel = i;
+                A.screen = SCR_MAIN;
+                A.tab = 0;
+                A.animT = 0;
+                A.slotsFromMain = A.loadMode = false;
+                refreshSlots();
+                return true;
+            }
+            return false;
+        },
+        .loadSlot = [](int slot) {
+            if (!loadCareer(slotPath(slot - 1))) return false;
+            A.slotSel = slot - 1;
+            A.screen = SCR_MAIN;
+            A.tab = 0;
+            A.animT = 0;
+            A.slotsFromMain = A.loadMode = false;
+            return true;
+        },
+        .save = [] { return doSave(A.slotSel); },
+        .sell = [] {
+            startDay();
+            A.screen = SCR_RESULTS; // Same result as skipping the watch-only animation.
+        },
+        .nextMorning = [] { nextDay(); }
+    };
 }
 
 constexpr double DAY_ANIM_SECS = 2.6;
@@ -558,16 +624,25 @@ static int runMovie(const std::string& dir, double seconds) {
 // ---------------------------------------------------------------- main
 int main(int argc, char** argv) {
     std::string playtestDir, movieDir;
+    fs::path mcpSocket = mcp::defaultSocket();
+    bool mcpEnabled = true, mcpBridge = false, explicitSocket = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--playtest" && i + 1 < argc) playtestDir = argv[++i];
         else if (a == "--movie" && i + 1 < argc) movieDir = argv[++i];
+        else if (a == "--mcp-stdio") mcpBridge = true;
+        else if (a == "--no-mcp") mcpEnabled = false;
+        else if (a == "--mcp-socket" && i + 1 < argc) { mcpSocket = argv[++i]; explicitSocket = true; }
         else if (a == "--version") { printf("lemonade-tycoon-native 1.0\n"); return 0; }
         else if (a == "--help") {
-            printf("lemonade-tycoon-native [--playtest DIR] [--movie DIR]\n  Native rewrite of Lemonade Tycoon (2002).\n");
+            std::println("lemonade-tycoon-native [--playtest DIR] [--movie DIR]\n"
+                         "  --mcp-stdio       Connect an MCP client to the running game.\n"
+                         "  --mcp-socket PATH Use an alternate private Unix socket.\n"
+                         "  --no-mcp          Play without the local MCP server.");
             return 0;
-        }
+        } else { std::println(stderr, "Unknown or incomplete option: {}", a); return 2; }
     }
+    if (mcpBridge) return mcp::stdioBridge(mcpSocket);
     bool headlessPlaytest = !playtestDir.empty() || !movieDir.empty();
 
     if (!SDL_Init(SDL_INIT_VIDEO)) { std::println(stderr, "SDL_Init: {}", SDL_GetError()); return 1; }
@@ -627,9 +702,21 @@ int main(int argc, char** argv) {
         return rc;
     }
 
+    mcp::GameProtocol protocol(liveGamePort());
+    mcp::LocalServer mcpServer;
+    if (mcpEnabled) {
+        std::string error;
+        if (mcpServer.start(mcpSocket, [&](std::string_view line) { return protocol.reply(line); }, error)) {
+            std::println(stderr, "Lemonade MCP listening locally at {}", mcpSocket.string());
+        } else {
+            std::println(stderr, "Lemonade MCP unavailable: {}", error);
+            if (explicitSocket) return 1;
+        }
+    }
     Uint64 last = SDL_GetTicks();
     bool textEditActive = false;
     while (!gQuit) {
+        mcpServer.poll();
         const bool wantsText = A.screen == SCR_NAME;
         if (wantsText != textEditActive) {
             if (wantsText) SDL_StartTextInput(WIN);

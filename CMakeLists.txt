@@ -25,10 +25,12 @@ target_compile_options(lemonade-core PRIVATE -Wall -Wextra)
 
 if(LT_BUILD_GAME)
   find_package(SDL3 3.4 CONFIG REQUIRED)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(JSONCPP REQUIRED IMPORTED_TARGET jsoncpp)
   find_package(PNG REQUIRED)
 
-  add_executable(lemonade-tycoon-native src/main.cpp)
-  target_link_libraries(lemonade-tycoon-native PRIVATE lemonade-core SDL3::SDL3 PNG::PNG)
+  add_executable(lemonade-tycoon-native src/main.cpp src/mcp_game.cpp src/mcp_transport.cpp)
+  target_link_libraries(lemonade-tycoon-native PRIVATE lemonade-core SDL3::SDL3 PNG::PNG PkgConfig::JSONCPP)
   target_compile_options(lemonade-tycoon-native PRIVATE -Wall -Wextra)
   add_custom_command(TARGET lemonade-tycoon-native POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E create_symlink "${CMAKE_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:lemonade-tycoon-native>/assets"
@@ -44,6 +46,15 @@ if(BUILD_TESTING)
   add_test(NAME v1-save-codec COMMAND lemonade-tests saves "${golden_save}")
   add_test(NAME replay-codec COMMAND lemonade-tests replay)
   if(LT_BUILD_GAME)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+      add_test(NAME live-mcp-campaign COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_play.py" "$<TARGET_FILE:lemonade-tycoon-native>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+      set_tests_properties(live-mcp-campaign PROPERTIES TIMEOUT 25)
+    else()
+      message(STATUS "Python 3 not found: live MCP integration test disabled")
+    endif()
     add_test(NAME sdl-campaign COMMAND "${CMAKE_COMMAND}"
       "-DGAME=$<TARGET_FILE:lemonade-tycoon-native>"
       "-DASSETS=${CMAKE_CURRENT_SOURCE_DIR}/assets"
