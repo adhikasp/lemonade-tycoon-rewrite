@@ -160,8 +160,8 @@ static void drawTitleChrome() {
     T49("category.", 485, 418, PIX_WHITE);
     T49("Cups sold: 12", 330, 447, PIX_WHITE);
     T46("Version 1.1.4", 570, 95, PIX_WHITE);
-    drawSlice("15", 0, 2, 184, 436);
-    drawSlice("78", 0, 3, 254, 436);
+    drawSlice("015", 0, 2, 184, 436);
+    drawSlice("078", 0, 3, 254, 436);
     T48("CANCEL", 193, 442, PIX_WHITE);
     T48("OK", 274, 442, PIX_WHITE);
 }
@@ -206,9 +206,9 @@ static void drawOriginalSlots() {
 
 static void drawOriginalName() {
     drawTitleChrome();
-    drawSlice("65", 0, 1, 176, 196);
-    drawSlice("64", 0, 1, 176, 197);
-    drawSlice("0", 0, 1, 172, 197);
+    drawSlice("065", 0, 1, 176, 196);
+    drawSlice("064", 0, 1, 176, 197);
+    drawSlice("000", 0, 1, 172, 197);
     T45("Enter your company name", 176, 178, PIX_WHITE);
     std::string shown = A.nameInput;
     if (((gNow / 450) % 2) == 0) shown += "_";
@@ -253,14 +253,14 @@ static void drawMainChromeRight() {
     drawSlice("132", 0, 1, 348, 77);
     drawSlice("132", 0, 1, 397, 77);
     drawSlice("132", 0, 1, 447, 77);
-    drawSlice("77", 0, 3, 614, 420);
-    drawSlice("89", 2, 3, 614, 395);
+    drawSlice("077", 0, 3, 614, 420);
+    drawSlice("089", 2, 3, 614, 395);
     drawSceneFrame();
-    drawSlice("93", 0, 1, 6, 442);
-    drawSlice("90", 0, 3, 147, 455);
+    drawSlice("093", 0, 1, 6, 442);
+    drawSlice("090", 0, 3, 147, 455);
     drawSlice("230", 0, 3, 231, 455);
-    drawSlice("72", 0, 1, 335, 458);
-    drawSlice("72", 0, 1, 442, 458);
+    drawSlice("072", 0, 1, 335, 458);
+    drawSlice("072", 0, 1, 442, 458);
     // Top bar dynamic counters and cash
     char b[64];
     std::snprintf(b, sizeof(b), "%d", A.g.inv[LEMONS]); T45(b, 47, 10, PIX_WHITE);
@@ -285,7 +285,7 @@ static void drawOrigSupplies() {
     for (int k = 0; k < NKINDS; k++) {
         int ry = 250 + k * 39;
         drawSlice(supplies()[k].spriteKey, 2, 4, 26, ry);
-        drawSlice("87", hovering(232, ry, 30, 25) ? 1 : 0, 3, 232, ry);
+        drawSlice("087", hovering(232, ry, 30, 25) ? 1 : 0, 3, 232, ry);
         char b[64];
         std::snprintf(b, sizeof(b), "%s: %d / %d", supplies()[k].name, A.g.inv[k], supplies()[k].cap);
         T46(b, 68, ry + 4, PIX_WHITE);
@@ -314,7 +314,7 @@ static void drawOrigRecipe() {
     const char* names[3] = {"Lemons", "Sugar", "Ice"};
     for (int i = 0; i < 3; i++) {
         int y = 220 + i * 44;
-        drawSlice("73", 0, 3, 36, y - 8);
+        drawSlice("073", 0, 3, 36, y - 8);
         T45(names[i], 76, y, PIX_WHITE);
         T48(std::to_string(A.g.recipe[i]), 140, y - 4, PIX_WHITE);
         // [-] value [+]
@@ -355,9 +355,9 @@ static void drawOrigUpgrades() {
             if (A.g.buyUpgrade((int)i)) msg("Bought " + std::string(u.name));
         }
     }
-    drawSlice("76", 0, 3, 195, 222);
-    drawSlice("88", 2, 3, 6, 222);
-    drawSlice("13", 2, 3, 250, 365);
+    drawSlice("076", 0, 3, 195, 222);
+    drawSlice("088", 2, 3, 6, 222);
+    drawSlice("013", 2, 3, 250, 365);
 }
 
 static void drawOrigStaff() {
@@ -378,8 +378,8 @@ static void drawOrigStaff() {
             else if (A.g.staff[i]) { A.g.toggleStaff((int)i); msg("Let go " + std::string(sd.name)); }
         }
     }
-    drawSlice("76", 0, 3, 195, 222);
-    drawSlice("88", 2, 3, 6, 222);
+    drawSlice("076", 0, 3, 195, 222);
+    drawSlice("088", 2, 3, 6, 222);
 }
 
 static void drawOrigMarketing() {
@@ -477,6 +477,7 @@ static void drawOrigResults() {
 
 static void drawOrigMain() {
     drawSpriteFill("032", 0, 0, W, H);
+    fillRect(326, 0, W - 326, H, SDL_Color{0, 130, 41, 255});
     drawSlice("900", 0, 1, 0, 0);
     drawMainTabs();
     drawMainChromeRight();
@@ -489,11 +490,11 @@ static void drawOrigMain() {
         case 5: drawOrigResults(); break;
         default: drawOrigMarketing(); break;
     }
-    if (gNow < A.toastUntil) T45(A.toast, 340, 455, PIX_YELLOW);
 }
 
 static void drawOrigDay() {
     drawSpriteFill("032", 0, 0, W, H);
+    fillRect(326, 0, W - 326, H, SDL_Color{0, 130, 41, 255});
     drawSlice("900", 0, 1, 0, 0);
     drawMainChromeRight();
     double t = std::clamp(A.animT / DAY_ANIM_SECS, 0.0, 1.0);
@@ -510,14 +511,14 @@ static void drawOrigDay() {
 }
 
 static void drawOrigBankrupt() {
-    drawSpriteFill("032", 0, 0, W, H);
+    fillRect(0, 0, W, H, SDL_Color{0, 130, 41, 255});
     T48("Bankrupt!", 60, 80, PIX_WHITE);
     char b[160];
     std::snprintf(b, sizeof(b), "%s ran out of cash on day %d.", A.g.company.c_str(), A.g.day);
     T45(b, 60, 130, PIX_WHITE);
     std::snprintf(b, sizeof(b), "Final balance: %.2f $", A.g.cash); T45(b, 60, 160, PIX_WHITE);
     std::snprintf(b, sizeof(b), "Days in business: %d", A.g.daysInBusiness); T45(b, 60, 180, PIX_WHITE);
-    drawSlice("78", hovering(254, 436, 80, 25) ? 1 : 0, 3, 254, 436);
+    drawSlice("078", hovering(254, 436, 80, 25) ? 1 : 0, 3, 254, 436);
     T48("BACK TO TITLE", 276, 442, PIX_WHITE);
     if (spriteHit(254, 436, 80, 25)) { A.g.valid = false; A.screen = SCR_TITLE; }
 }
