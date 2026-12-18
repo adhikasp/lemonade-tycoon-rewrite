@@ -4,7 +4,7 @@ A from-scratch, native C++17 + SDL2 reimplementation of **Lemonade Tycoon** (200
 
 This is a **private** repo: the sprites in `assets/sprites/` are extracted from the original game for reference and must not be redistributed.
 
-![Title](shots/01_title.png)
+![Title — 4K capture](shots/4k/01_title.png)
 
 ## Build & run
 
@@ -16,9 +16,7 @@ cmake --build build -j
 ./build/lemonade-tycoon-native            # play (runs from the repo root, finds ./assets)
 ```
 
-The binary looks for assets in `$LT_ASSETS`, `./assets`, or next to the executable (`build/assets` is symlinked to the repo's `assets/`).
-
-Saves go to `$XDG_DATA_HOME/lemonade-tycoon-native/slot{1,2,3}.sav` (override the directory with `LT_DATA_DIR`).
+The binary looks for assets in `$LT_ASSETS`, `./assets`, or next to the executable (`build/assets` is symlinked to the repo's `assets/`). Assets can be the original 640×480 set or a remastered set with a `scale.txt` (2× or 6×); the renderer reads the scale automatically. Saves go to `$XDG_DATA_HOME/lemonade-tycoon-native/slot{1,2,3}.sav` (override the directory with `LT_DATA_DIR`).
 
 ### Reproducible remaster assets
 
@@ -34,8 +32,7 @@ See [assets/remaster/README.md](assets/remaster/README.md) for the format detail
 
 ### High-DPI / 4K-width upscaled assets
 
-Deterministic xBR pixel-art upscales of all 78 sprites (no AI hallucination;
-text stays crisp, magenta-keyed sprites keep RGBA edges):
+Deterministic xBR pixel-art upscales of all 78 sprites (no AI hallucination and no network calls; text stays crisp, magenta-keyed sprites keep RGBA edges):
 
 ```bash
 uv run tools/remaster/upscale.py --scale 2   # -> assets/upscale_2x (1280x960)
@@ -43,10 +40,7 @@ uv run tools/remaster/upscale.py --scale 6   # -> assets/upscale_6x (3840x2880)
 LT_ASSETS=assets/upscale_6x ./build/lemonade-tycoon-native
 ```
 
-The renderer reads `scale.txt` from the asset dir and renders at that multiple
-of the 640x480 logical canvas. At 6x on a 16:9 4K display it runs fullscreen and
-letterboxes the 4:3 canvas (2880x2160) with black side bars; headless `--playtest`
-and `--movie` capture the full 3840x2880 canvas.
+The renderer reads `scale.txt` from the asset dir and renders at that multiple of the 640×480 logical canvas. 6× is two deterministic xBR passes (`xbr=n=3` then `xbr=n=2`) with the same RGBA key-decontamination pass; TTF text is rendered at the target scale. On a 16:9 4K display the 3840×2880 4:3 canvas runs fullscreen letterboxed at 2880×2160 with centred side bars; headless `--playtest` and `--movie` capture the full 3840×2880 canvas. The 2× and 6× rebuilds are byte-reproducible and the 1× renderer output is unchanged.
 
 ### Scripted playtest
 
@@ -54,7 +48,7 @@ and `--movie` capture the full 3840x2880 canvas.
 LT_DATA_DIR=/tmp/lt-data ./build/lemonade-tycoon-native --playtest /tmp/lt-shots
 ```
 
-Drives the same handlers the UI uses: creates a career, shops, visits every tab, runs a 30-day campaign, round-trips a save, then forces a bankruptcy. It writes 25 BMP screenshots and a ledger of every day to stdout. The last run is saved in `docs/playtest-log.txt`, screenshots in `shots/`.
+Drives the same handlers the UI uses: creates a career, shops, visits every tab, captures the day animation at start/mid/end, runs a 30-day campaign, round-trips a save, then forces a bankruptcy. It writes 27 BMP screenshots and a ledger of every day to stdout (at the selected asset scale: 640×480 at 1×, 1280×960 at 2×, 3840×2880 at 6×). The last run is saved in `docs/playtest-log.txt`; 1× screenshots are in `shots/`, 4K captures in `shots/4k/`.
 
 ### Headless gameplay movie
 
@@ -63,7 +57,9 @@ LT_DATA_DIR=/tmp/lt-data ./build/lemonade-tycoon-native --movie /tmp/lt-movie
 ffmpeg -y -framerate 30 -i /tmp/lt-movie/f_%05d.bmp -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart playtest-10s.mp4
 ```
 
-Runs a scripted 10-second tour (title → new company → shop setup → recipe/staff/location/stats tabs → day 1 service and results → bot-played days) and writes one 640×480 BMP per frame at 30 fps (321 frames, 10.7 s). Encoded result: `shots/playtest-10s.mp4`; sampled frames: `shots/playtest-storyboard.png`.
+Runs a scripted 10-second tour — original title menu (1.0 s) → original Supplies screen (1.2 s) → full Day 2 animation fast-forwarded ~13× (6.0 s) → original Yesterday's Results screen (1.8 s) — and writes 300 640×480 BMP frames at 30 fps (10.0 s). With `LT_ASSETS=assets/upscale_6x` the same mode captures 3840×2880 frames. Encoded result: [playtest-10s.mp4](shots/playtest-10s.mp4); sampled frames: [playtest-storyboard.png](shots/playtest-storyboard.png).
+
+![Playtest storyboard](shots/playtest-storyboard.png)
 
 ## Controls
 
@@ -79,6 +75,7 @@ In the company-name box, type with the keyboard (`Backspace`, `Enter` to confirm
 
 ## What's in the game
 
+- **Resolution-independent SDL2 renderer**: 640×480 logical canvas, exact original 1× layout, plus 2× (1280×960) and 6× (3840×2880) remastered modes selected from `scale.txt`; fullscreen 4:3 letterboxing on 16:9 4K displays. The 1× output is verified pixel-identical to the rebuilt baseline.
 - **Title → 3 save slots → name entry → main screen** with 7 tabs.
 - **Supplies**: 4 ingredients (lemons, sugar, ice, cups), 3 pack sizes each, original pack sizes/prices and stock caps (96 / 96 / 500 / 200).
 - **Recipe**: lemons, sugar and ice per pitcher (0–10 each), live cost per cup, taste rating against today's temperature, price per cup in $0.25 steps ($0.25–$5.00), customer/revenue forecast.
@@ -93,13 +90,15 @@ In the company-name box, type with the keyboard (`Backspace`, `Enter` to confirm
 
 ## Screens
 
+All screenshots below are 3840×2880 captures from the 6× (`assets/upscale_6x`) run; 1× captures of all 27 playtest screens are in [`shots/`](shots/).
+
 | | |
 |---|---|
-| ![Supplies](shots/02_main_supplies.png) | ![Recipe](shots/04_recipe.png) |
-| ![Upgrades](shots/05_upgrades.png) | ![Staff](shots/06_staff.png) |
-| ![Location](shots/07_location.png) | ![Stats](shots/08_stats.png) |
-| ![Day running](shots/10_day_running.png) | ![Results](shots/11_day1_results.png) |
-| ![Bankrupt](shots/24_bankrupt.png) | ![Late game stats](shots/18_day22_stats.png) |
+| ![Supplies](shots/4k/02_main_supplies.png) | ![Recipe](shots/4k/04_recipe.png) |
+| ![Upgrades](shots/4k/05_upgrades.png) | ![Staff](shots/4k/06_staff.png) |
+| ![Location](shots/4k/07_location.png) | ![Stats](shots/4k/08_stats.png) |
+| ![Day running](shots/4k/10_day_running.png) | ![Day 1 results](shots/4k/13_day1_results.png) |
+| ![Bankrupt](shots/4k/26_bankrupt.png) | ![Late game stats](shots/4k/20_day22_stats.png) |
 
 ## Playtest summary
 
@@ -116,14 +115,17 @@ Scripted campaign, seed `20261218`, 30 days (full ledger in `docs/playtest-log.t
 ```
 src/data.h      game data tables (supplies, upgrades, staff, locations, marketing)
 src/game.h      state, day simulation, save/load
-src/main.cpp    SDL2 app: screens, immediate-mode UI, PNG sprite loading, playtest driver
-assets/sprites  sprites extracted from the original Lemonade.RB (magenta = transparent)
+src/main.cpp    SDL2 app: screens, immediate-mode UI, PNG sprite loading, scaling, playtest/movie drivers
+assets/sprites  original sprites extracted from Lemonade.RB (magenta = transparent)
 assets/fonts    Liberation Sans (OFL) for UI text
 assets/remaster editable SVG/BDF/APNG source assets + manifest
+assets/upscale_2x  deterministic xBR 2× sprites + fonts (1280x960)
+assets/upscale_6x  deterministic xBR 6× sprites + fonts (3840x2880, 4K width)
 assets/day_replay.bin  captured original day animation reference
 docs/           reverse-engineering notes, rules & calibration, playtest log
-shots/          screenshots from the scripted playtest
-tools/remaster/ export_sources.py, build_assets.py, verify.py
+shots/          1× playtest screenshots (27), movie, storyboard
+shots/4k/       3840x2880 high-resolution README captures
+tools/remaster/ export_sources.py, build_assets.py, verify.py, upscale.py
 tools_extract_rb.py  extractor for the original Lemonade.RB archive
 ```
 
@@ -132,6 +134,7 @@ See [docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md) for how the origi
 ## Not done / known limits
 
 - No sound (the original uses FMOD; the rewrite is silent).
+- The day animation replays the original 640×480 capture (filtered-scaled at 2×/6×); static sprites use xBR and TTFs render at target resolution.
 - Weather trends/month-end (day % 30), loans, and the original's full event/tip set are not reproduced.
 - Some rules are calibrated approximations (documented in `docs/GAME_RULES.md`), not a bit-faithful port of the original assembly.
 - Sprites are reused from the extracted original art; no original executable code is used.
