@@ -369,6 +369,13 @@ Result<CostBreakdown> preview(const Config& c, const State& s, const Plan& p) {
     std::array<int, nInputs> st = s.stock;
     for (int k = 0; k < nInputs; ++k) st[k] += p.buy[k];
     cb.cupsPossible = cupsPossible(st, p.recipe);
+    {
+        static const char* const names[] = {"lemons", "sugar", "ice", "cups"};
+        int idx = 3, best = st[3];
+        for (int k = 0; k < 3; ++k)
+            if (p.recipe[k] > 0 && st[k] * cupsPerPitcher / p.recipe[k] < best) { best = st[k] * cupsPerPitcher / p.recipe[k]; idx = k; }
+        cb.limiting = names[idx];
+    }
     Forecast f = forecast(c, s);
     cb.qualityPct = qualityPct(c, p.recipe, (f.tempLo + f.tempHi) / 2);
     cb.unitMarginCents = p.priceCents - unitIngredientCents(c, p.recipe);
@@ -445,10 +452,12 @@ Result<BlockResult> step(const Config& c, State& s) {
 
 Result<> skip(const Config& c, State& s) {
     if (s.phase != Phase::Open) return fail("wrong_phase", "the stand is not open");
+    const int before = s.revision;
     while (s.phase == Phase::Open) {
         auto r = step(c, s);
         if (!r) return std::unexpected(r.error());
     }
+    s.revision = before + 1;  // one player action, one revision
     return {};
 }
 

@@ -77,6 +77,7 @@ void deterministicAcrossPaths() {
             }
             ok(next(c, b), "next b");
         }
+        b.revision = a.revision;  // skip is one action; watching bumps once per block
         check(serialize(a) == serialize(b), "watch+resume equals skip");
     }
 }

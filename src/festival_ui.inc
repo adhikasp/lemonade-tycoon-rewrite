@@ -66,7 +66,10 @@ static std::string usd(int cents) {
     std::snprintf(b, sizeof b, "%s$%d.%02d", cents < 0 ? "-" : "", std::abs(cents) / 100, std::abs(cents) % 100);
     return b;
 }
+struct FestBtn { int x, y, w, h; std::string label; bool enabled; };
+static std::vector<FestBtn> gFestBtns;   // buttons drawn this frame (lets the playtest click by label)
 static bool fbutton(int x, int y, int w, int h, const std::string& label, bool enabled = true) {
+    gFestBtns.push_back({x, y, w, h, label, enabled});
     const bool hot = enabled && hovering(x, y, w, h);
     fillRect(x, y, w, h, !enabled ? FC_OFF : hot ? FC_BTNH : FC_BTN);
     ft(label, x + w / 2, y + (h - 8) / 2 - 3, enabled ? PIX_WHITE : FC_DIM, 1);
@@ -520,6 +523,7 @@ static void festDrawSlots() {
 }
 
 static void festDrawScreen() {
+    gFestBtns.clear();
     switch (A.screen) {
         case SCR_MODE: festDrawMode(); break;
         case SCR_FSLOTS: festDrawSlots(); break;

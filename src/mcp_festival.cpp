@@ -142,7 +142,8 @@ Plan planFrom(const Config& c, const State& s, const J& a) {
 J costJson(const CostBreakdown& b) {
     return object({{"purchases_cents", b.purchases}, {"rent_cents", b.rent}, {"permit_cents", b.permit}, {"event_fee_cents", b.eventFee},
                    {"upgrades_cents", b.upgrades}, {"total_cents", b.total}, {"cash_after_cents", b.cashAfter},
-                   {"cups_possible", b.cupsPossible}, {"quality_pct", b.qualityPct}, {"unit_margin_cents", b.unitMarginCents}});
+                   {"cups_possible", b.cupsPossible}, {"limiting_input", b.limiting}, {"quality_pct", b.qualityPct},
+                   {"quality_note", "estimate at the forecast midpoint temperature; the realized temperature can differ on hot or cold days"}, {"unit_margin_cents", b.unitMarginCents}});
 }
 }  // namespace
 
@@ -152,7 +153,11 @@ J festivalTools() {
     J out(Json::arrayValue);
     J planProps(Json::objectValue);
     planProps["location"] = integer(0, 2, "0 Suburbs, 1 Station, 2 Park (see locations in festival_get_state)");
-    for (const char* k : {"buy_lemons", "buy_sugar", "buy_ice", "buy_cups"}) planProps[k] = integer(0, 100, "Units to buy this morning (stock caps are in festival_get_state)");
+    {
+        const Config cfg;
+        const char* const keys[] = {"buy_lemons", "buy_sugar", "buy_ice", "buy_cups"};
+        for (int i = 0; i < 4; ++i) planProps[keys[i]] = integer(0, cfg.stockCap[i], "Units to buy this morning; the stock cap is also the maximum held (see festival_get_state)");
+    }
     for (const char* k : {"lemons", "sugar", "ice"}) planProps[k] = integer(0, 8, "Per pitcher of 10 cups");
     planProps["price_cents"] = integer(25, 300, "Cents per cup, multiple of 5");
     planProps["buy_cooler"] = boolean("Buy the cooler (ice melts less)");

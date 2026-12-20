@@ -679,6 +679,39 @@ static int runFestPlaytest(const std::string& dir) {
     while (gFS.phase != fest::Phase::Finished) { festRedraft(); play(fest::Policy::Idle); festKey(SDLK_RETURN); }
     shot("week_missed_idle");
     festKey(SDLK_R); expect(gFS.phase == fest::Phase::Planning && gFS.seed == 77 && gFS.day == 1, "retry same seed restarts day 1");
+
+    // Mouse path: one day played with clicks only. The click is delivered the way the event loop
+    // delivers it (pointer position + gClick), so hit-testing and button actions are the real ones;
+    // SDL's own event decoding is not exercised here.
+    expect(festNewWeek(5), "mouse week starts");
+    auto clickLabel = [&](const char* label, int nth = 0) {
+        drawFrame();   // registers this frame's buttons
+        int seen = 0;
+        for (const auto& b : gFestBtns) {
+            if (b.label.rfind(label, 0) != 0 || !b.enabled) continue;
+            if (seen++ != nth) continue;
+            gMX = b.x + b.w / 2; gMY = b.y + b.h / 2; gClick = true;
+            drawFrame();
+            gClick = false;
+            return true;
+        }
+        return false;
+    };
+    const auto before = gDraft;
+    expect(clickLabel("+", 1), "a + button is on screen");
+    expect(gDraft.buy != before.buy || gDraft.recipe != before.recipe || gDraft.location != before.location || gDraft.priceCents != before.priceCents,
+           "clicking + changes the draft");
+    expect(clickLabel("COMMIT") && gFS.phase == fest::Phase::Ready, "mouse: commit");
+    expect(clickLabel("UNDO") && gFS.phase == fest::Phase::Planning, "mouse: undo");
+    expect(clickLabel("COMMIT") && gFS.phase == fest::Phase::Ready, "mouse: commit again");
+    expect(clickLabel("OPEN STAND") && gFS.phase == fest::Phase::Open, "mouse: open");
+    expect(clickLabel("WATCH NEXT") && gFS.blocksDone == 1, "mouse: watch one block");
+    expect(clickLabel("SKIP TO CLOSE") && gFS.phase == fest::Phase::Report, "mouse: skip");
+    const int mday = gFS.day;
+    expect(clickLabel("NEXT MORNING") && gFS.day == mday + 1, "mouse: next morning");
+    gMX = 5; gMY = 5;   // a click on empty space must do nothing
+    gClick = true; drawFrame(); gClick = false;
+    expect(gFS.day == mday + 1 && gFS.phase == fest::Phase::Planning, "stray click is harmless");
     A.screen = SCR_TITLE;
     std::println("[festival-playtest] {} screenshots in {}", n, dir);
     return ok ? 0 : 1;

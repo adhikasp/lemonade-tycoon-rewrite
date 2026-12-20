@@ -94,7 +94,8 @@ struct CostBreakdown {
     int purchases = 0, rent = 0, permit = 0, eventFee = 0, upgrades = 0, total = 0;
     int cashAfter = 0;
     int cupsPossible = 0;       // after purchase, for this recipe
-    int qualityPct = 0;
+    int qualityPct = 0;         // estimate at the forecast midpoint temperature
+    const char* limiting = "cups";  // which input caps cups_possible
     int unitMarginCents = 0;    // price minus ingredient cost per cup
 };
 

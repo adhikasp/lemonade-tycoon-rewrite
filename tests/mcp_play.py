@@ -164,6 +164,10 @@ class LiveGame(unittest.TestCase):
         pv = self.tool("festival_preview", expected_day=1, revision=st["revision"], **self.PLAN)
         self.assertEqual(self.tool("festival_get_state"), st, "preview must not mutate")
         self.assertIn("cost", pv)
+        self.assertIn(pv["cost"]["limiting_input"], ("lemons", "sugar", "ice", "cups"))
+        self.assertIn("quality_note", pv["cost"])
+        over = dict(self.PLAN, buy_lemons=41)  # schema max is the real stock cap
+        self.tool("festival_preview", expected_day=1, revision=st["revision"], error=True, **over)
         ready = self.tool("festival_commit", expected_day=1, revision=st["revision"], **self.PLAN)
         self.assertEqual(ready["phase"], "ready")
         self.assertLess(ready["cash_cents"], 5000)
@@ -184,6 +188,7 @@ class LiveGame(unittest.TestCase):
         self.tool("festival_save", error=True)  # not while the stand is open
         report = self.tool("festival_skip", expected_day=1, revision=stepped["revision"])
         self.assertEqual(report["phase"], "report")
+        self.assertEqual(report["revision"], stepped["revision"] + 1, "skip is one revision")
         self.assertEqual(len(report["today"]["blocks"]), 3)
         day = report["today"]
         self.assertEqual(day["served"] + day["lost_price"] + day["lost_capacity"] + day["lost_stock"], day["arrivals"])
