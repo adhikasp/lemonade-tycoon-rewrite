@@ -166,6 +166,11 @@ class LiveGame(unittest.TestCase):
         self.assertIn("cost", pv)
         self.assertIn(pv["cost"]["limiting_input"], ("lemons", "sugar", "ice", "cups"))
         self.assertIn("quality_note", pv["cost"])
+        # Declining a festival that is not on offer yet must be refused (it would forfeit the finale).
+        early = dict(self.PLAN, festival="decline")
+        self.tool("festival_preview", expected_day=1, revision=st["revision"], error=True, **early)
+        nobuy = {k: v for k, v in self.PLAN.items() if not k.startswith("buy_")}
+        self.tool("festival_preview", expected_day=1, revision=st["revision"], **nobuy)  # buy_* are optional
         over = dict(self.PLAN, buy_lemons=41)  # schema max is the real stock cap
         self.tool("festival_preview", expected_day=1, revision=st["revision"], error=True, **over)
         ready = self.tool("festival_commit", expected_day=1, revision=st["revision"], **self.PLAN)
@@ -229,6 +234,11 @@ class LiveGame(unittest.TestCase):
         self.assertEqual(first["days"], second["days"])
         self.assertEqual(first["final_cash_cents"], second["final_cash_cents"])
         self.assertTrue((self.saves / "festival-slot2.sav").exists())
+        # Slots must not run out: weeks 3, 4 and 5 (all three slots used) reuse the finished week's slot.
+        for _ in range(3):
+            again = play()
+            self.assertEqual(first["final_cash_cents"], again["final_cash_cents"])
+        self.assertFalse((self.saves / "festival-slot4.sav").exists())
 
 
 if __name__ == "__main__":

@@ -353,7 +353,7 @@ Result<CostBreakdown> preview(const Config& c, const State& s, const Plan& p) {
     if (p.bookFestival && p.declineFestival) return fail("bad_festival", "choose book or decline, not both");
     FestivalStatus fs = festivalStatusNow(c, s);
     if (p.bookFestival && fs != FestivalStatus::Available) return fail("festival_unavailable", festivalReason(c, s));
-    if (p.declineFestival && fs != FestivalStatus::Available && fs != FestivalStatus::Locked &&
+    if (p.declineFestival && fs != FestivalStatus::Available &&
         !(fs == FestivalStatus::Booked && s.day == c.festivalDay))
         return fail("festival_unavailable", festivalReason(c, s));
 

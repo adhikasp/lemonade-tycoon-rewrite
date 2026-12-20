@@ -129,3 +129,35 @@ Defects it reported, and what happened:
 The agent played the build from *before* the three fixes above; they were
 verified by the automated tests, not by a second agent run. Pace was about 5-6
 calls per day with `skip`.
+
+## Roadmap status and open gaps
+
+Issue #9 (campaigns, progression, multi-stand) is **not implemented, on purpose**. Its own text says
+not to start until the vertical slice has passed the balance **and human playtest** gate, and to split the
+work into separate follow-up PRs. That gate is not met: no human has played this mode, and three balance
+targets are missed (see above). Starting multi-stand play, supplier packs, rival stalls or delegation
+now would add untested economy on top of an unproven slice. The follow-up order the issue asks for stays
+valid; each experiment needs a player question, a ship/kill criterion and a disable switch first.
+
+Known gaps in this slice, none hidden:
+
+- **Labor** is not modeled (issue #3).
+- **No human playtest.** The playtests are an AI agent's (two rounds) plus the simulator.
+- **No real Kelir run.** The MCP tools were exercised by `tests/mcp_play.py` and by Claude Code sub-agents.
+- **Forecast** is a temperature band plus rain chance, not a demand range.
+- **UI**: primitives and the SDL debug font only, no town map. Screenshots exist at 1x (and 2x, locally);
+  there is no 6x or letterbox capture. The click test drives the real hit-testing and button actions by
+  setting the pointer state the event loop would set; it does not push SDL events through the decoder.
+- **Balance**: sensitivity sweeps (demand, spoilage, rent, entry fee, throughput) are not in the repo
+  although `festival-sim` supports overrides. `festival-sim-smoke` (200 weeks per policy) runs in CTest
+  and fails on any bankruptcy or an idle week that clears; it does not enforce the balance goals.
+- **Save integrity** is an unkeyed checksum: it detects corruption, not deliberate edits. A hand-edited
+  save with a recomputed checksum can set cash or the paid total. Saves are local files only.
+- **Autosave while the stand is open** exists in the UI; MCP `festival_save` is limited to planning and
+  report. Resume from an Open day is covered by the engine round-trip test, not by a UI test.
+- **Overnight spoilage** rounds up, so any nonzero lemon or ice stock loses at least one unit a night;
+  the cooler therefore helps little on small stock.
+- **Validation** reports only the first bad field.
+- **Slots**: `festival_new_week` takes a free slot, or reuses the slot of the week just finished. It
+  never overwrites a week still in progress, so with three unfinished weeks it refuses. Pass the same
+  seed to retry a week.

@@ -156,9 +156,14 @@ J festivalTools() {
     {
         const Config cfg;
         const char* const keys[] = {"buy_lemons", "buy_sugar", "buy_ice", "buy_cups"};
-        for (int i = 0; i < 4; ++i) planProps[keys[i]] = integer(0, cfg.stockCap[i], "Units to buy this morning; the stock cap is also the maximum held (see festival_get_state)");
+        for (int i = 0; i < 4; ++i) planProps[keys[i]] = integer(0, cfg.stockCap[i], "Units to buy this morning (optional, default 0); the stock cap is also the maximum held (see festival_get_state)");
     }
-    for (const char* k : {"lemons", "sugar", "ice"}) planProps[k] = integer(0, 8, "Per pitcher of 10 cups");
+    {
+        const Config cfg;
+        const char* const keys[] = {"lemons", "sugar", "ice"};
+        const int hi[] = {cfg.maxLemons, cfg.maxSugar, cfg.maxIce};
+        for (int i = 0; i < 3; ++i) planProps[keys[i]] = integer(i == 2 ? 0 : 1, hi[i], "Per pitcher of 10 cups");
+    }
     planProps["price_cents"] = integer(25, 300, "Cents per cup, multiple of 5");
     planProps["buy_cooler"] = boolean("Buy the cooler (ice melts less)");
     planProps["buy_service"] = boolean("Buy the service upgrade (more Rush capacity)");
@@ -168,7 +173,7 @@ J festivalTools() {
         props["expected_day"] = integer(1, 7, "Current day from festival_get_state");
         props["revision"] = integer(0, 1000000, "State revision from festival_get_state");
         J req(Json::arrayValue);
-        for (const char* k : {"location", "buy_lemons", "buy_sugar", "buy_ice", "buy_cups", "lemons", "sugar", "ice", "price_cents"}) req.append(k);
+        for (const char* k : {"location", "lemons", "sugar", "ice", "price_cents"}) req.append(k);
         if (guarded) { req.append("expected_day"); req.append("revision"); }
         else { props.removeMember("expected_day"); props.removeMember("revision"); }
         return object({{"type", "object"}, {"properties", props}, {"required", req}, {"additionalProperties", false}});
@@ -195,7 +200,7 @@ std::expected<J, std::string> callFestival(FestivalPort& p, const std::string& n
     if (name == "festival_get_state") return stateJson(p);
     if (name == "festival_new_week") {
         if (p.active() && s.phase != Phase::Finished) return fail("A Festival Week is already running. Finish it first.");
-        if (!p.start(a["seed"].asUInt64())) return fail("No empty remake slot, or the slot could not be written.");
+        if (!p.start(a["seed"].asUInt64())) return fail("Could not start a week: every remake slot holds an unfinished week, or the slot could not be written. Finish a week and call festival_new_week again; a finished week's slot is reused (pass the same seed to retry it).");
         p.touched();
         return stateJson(p);
     }

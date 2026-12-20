@@ -49,6 +49,12 @@ if(BUILD_TESTING)
   add_executable(festival-tests tests/festival_tests.cpp)
   target_link_libraries(festival-tests PRIVATE lemonade-core)
   add_test(NAME festival-rules COMMAND festival-tests all)
+  # Deterministic balance smoke test: 200 weeks per policy; idle must never clear, nobody goes bankrupt.
+  add_test(NAME festival-sim-smoke COMMAND festival-sim --split tuning --seeds 200)
+  set_tests_properties(festival-sim-smoke PROPERTIES
+    PASS_REGULAR_EXPRESSION "\\| idle \\| 0\\.0 \\("
+    FAIL_REGULAR_EXPRESSION "\\| [a-z-]+ \\| [0-9.]+ \\([^)]*\\) \\| [$][0-9.]+ \\| [$][0-9.]+ \\| [$][0-9.]+ \\| [1-9]"
+    TIMEOUT 60)
   add_test(NAME gameplay-rules COMMAND lemonade-tests rules)
   add_test(NAME v1-save-codec COMMAND lemonade-tests saves "${golden_save}")
   add_test(NAME replay-codec COMMAND lemonade-tests replay)

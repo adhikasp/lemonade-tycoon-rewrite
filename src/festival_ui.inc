@@ -112,6 +112,14 @@ static bool festNewWeek(std::uint64_t seed) {
         festEnter(s, i + 1);
         return true;
     }
+    // All slots hold weeks. A week the player has just finished may be replaced by a new one
+    // (this is what retry does); a week that is still in progress is never overwritten.
+    if (gFActive && gFS.phase == fest::Phase::Finished && gFSlot >= 1 && gFSlot <= 3) {
+        auto s = fest::newGame(gFC, seed);
+        if (auto r = fest::saveSlot(gFC, A.saveDir, gFSlot, s); !r) { FU.note = r.error().message; return false; }
+        festEnter(s, gFSlot);
+        return true;
+    }
     FU.note = "All three remake slots are used.";
     return false;
 }
