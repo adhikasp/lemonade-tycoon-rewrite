@@ -179,7 +179,7 @@ J festivalTools() {
         return object({{"type", "object"}, {"properties", props}, {"required", req}, {"additionalProperties", false}});
     };
     out.append(tool("festival_get_state", "Festival Week (remake, schema festival-week/1): public brief, calendar, forecast, stock, festival eligibility and locked reasons. Never includes realized weather before the day opens. Money is in cents.", input({}), true));
-    out.append(tool("festival_new_week", "Start a 7-day Festival Week in the first unused remake slot (never overwrites; separate from Classic slots). Seed picks a reproducible challenge.", input({{"seed", integer(1, 2147483647, "Challenge seed")}}, {"seed"})));
+    out.append(tool("festival_new_week", "Start a 7-day Festival Week in the first unused remake slot (separate from Classic slots). It never overwrites an unfinished week, but when every slot is taken it reuses the active finished week's slot, so read festival_week_result first: that result is replaced. Seed picks a reproducible challenge.", input({{"seed", integer(1, 2147483647, "Challenge seed")}}, {"seed"})));
     out.append(tool("festival_preview", "Price a morning plan without changing anything. Returns the cost breakdown, cups possible and unit margin. Invalid plans are rejected with a reason.", withPlan(true), true));
     out.append(tool("festival_commit", "Commit the morning plan: charges once, moves Planning to Ready. festival_undo reverses it exactly until the day opens.", withPlan(true)));
     out.append(tool("festival_undo", "Undo a committed plan before opening: refunds exactly.", guard({}, {})));
