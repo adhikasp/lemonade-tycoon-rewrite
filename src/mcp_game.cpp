@@ -59,6 +59,7 @@ const J& tools() {
         out.append(tool("next_morning","Accept results and advance the expected day once. Reports bankruptcy if cash is negative.",input({
             {"expected_day",integer(1,2147483647,"Day shown on the results screen")}},{"expected_day"})));
         out.append(tool("save_stand","Save to the current career slot during planning (results must be accepted first).",input({})));
+        for (const auto& extra : festivalTools()) out.append(extra);
         return out;
     }();
     return list;
@@ -145,6 +146,10 @@ std::string validate(const J& schema, const J& args) {
 std::expected<J, std::string> call(GamePort& p, const std::string& name, const J& args) {
     auto& s = p.state;
     auto fail = [](std::string why) { return std::unexpected(std::move(why)); };
+    if (isFestivalTool(name)) {
+        if (!p.festival) return fail("Festival Week is not available in this session.");
+        return callFestival(*p.festival, name, args);
+    }
     if (name == "get_state") return state(p);
     if (name == "get_shop") return shop(s);
     if (name == "new_career" || name == "load_career") {

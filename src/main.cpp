@@ -19,6 +19,8 @@
 
 #include "data.h"
 #include "game.h"
+#include "festival.h"
+#include "festival_policy.h"
 #include "save.h"
 #include "replay.h"
 #include "mcp_game.h"
@@ -42,7 +44,8 @@ static int gRenderScale = 1;
 static SDL_ScaleMode gTextureScale = SDL_SCALEMODE_NEAREST;
 using SurfacePtr = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
 
-enum Screen { SCR_TITLE, SCR_SLOTS, SCR_NAME, SCR_MAIN, SCR_DAY, SCR_RESULTS, SCR_BANKRUPT };
+enum Screen { SCR_TITLE, SCR_SLOTS, SCR_NAME, SCR_MAIN, SCR_DAY, SCR_RESULTS, SCR_BANKRUPT,
+              SCR_MODE, SCR_FSLOTS, SCR_FEST };
 
 struct SlotInfo { bool exists = false; std::string name; int day = 0; double cash = 0; };
 
@@ -273,13 +276,39 @@ static void nextDay() {
     A.screen = SCR_MAIN;
 }
 
+// Festival Week state. It lives beside, and never inside, the Classic GameState.
+static fest::Config gFC = fest::defaultConfig();
+static fest::State gFS;
+static fest::Plan gDraft;
+static bool gFActive = false;
+static int gFSlot = 1;
+static void festEnter(const fest::State& s, int slot);
+static void festSave();
+static bool festNewWeek(std::uint64_t seed);
+
+// Opt-in evidence capture for MCP-driven Festival play: LT_FESTIVAL_SHOT_DIR=/dir writes one BMP per
+// state change (rendered from the live window state, never from a separate simulation).
+static int gMcpShotsPending = 0;
+static int gMcpShotSeq = 0;
+
+static mcp::FestivalPort& festivalPort() {
+    static mcp::FestivalPort port{
+        .cfg = gFC,
+        .state = gFS,
+        .active = [] { return gFActive && A.screen == SCR_FEST; },
+        .start = [](std::uint64_t seed) { return festNewWeek(seed ? seed : (std::uint64_t)SDL_GetTicks() * 2654435761ULL + 12345); },
+        .save = [] { festSave(); return true; },
+        .touched = [] { ++gMcpShotsPending; gDraft = gFS.phase == fest::Phase::Ready ? gFS.plan : fest::defaultPlan(gFC, gFS); }};
+    return port;
+}
+
 static mcp::GamePort liveGamePort() {
     return {
         .state = A.g,
         .phase = [] {
             using mcp::Phase;
             switch (A.screen) {
-                case SCR_TITLE: return Phase::title;
+                case SCR_TITLE: case SCR_MODE: return Phase::title;
                 case SCR_SLOTS: return A.slotsFromMain ? Phase::setup : Phase::title;
                 case SCR_NAME: return Phase::setup;
                 case SCR_MAIN: return Phase::planning;
@@ -324,7 +353,8 @@ static mcp::GamePort liveGamePort() {
             startDay();
             A.screen = SCR_RESULTS; // Same result as skipping the watch-only animation.
         },
-        .nextMorning = [] { nextDay(); }
+        .nextMorning = [] { nextDay(); },
+        .festival = &festivalPort()
     };
 }
 
@@ -332,8 +362,10 @@ constexpr double DAY_ANIM_SECS = 2.6;
 
 // ---------------------------------------------------------------- frame (original 2002 layouts)
 #include "original_ui.inc"
+#include "festival_ui.inc"
 static void drawFrame() {
     if (!gOverrideSprite.empty()) { drawSpriteFill(gOverrideSprite, 0, 0, W, H); return; }
+    if (A.screen == SCR_MODE || A.screen == SCR_FSLOTS || A.screen == SCR_FEST) { festDrawScreen(); return; }
     drawOriginalFrame();
 }
 
@@ -353,9 +385,10 @@ static void handleKeys() {
     if (gKey == SDLK_UNKNOWN) return;
     SDL_Keycode k = gKey;
     gKey = SDLK_UNKNOWN;
+    if (A.screen == SCR_MODE || A.screen == SCR_FSLOTS || A.screen == SCR_FEST) { festKey(k); return; }
     switch (A.screen) {
         case SCR_TITLE:
-            if (k == SDLK_RETURN || k == SDLK_SPACE) { refreshSlots(); A.screen = SCR_SLOTS; A.slotsFromMain = false; A.loadMode = false; }
+            if (k == SDLK_RETURN || k == SDLK_SPACE) { FU.menuSel = 0; A.screen = SCR_MODE; }
             break;
         case SCR_SLOTS:
             if (k == SDLK_ESCAPE) { A.screen = A.slotsFromMain ? SCR_MAIN : SCR_TITLE; A.slotsFromMain = false; A.loadMode = false; }
@@ -565,6 +598,92 @@ static int runPlaytest(const std::string& dir) {
     return screenshotsOk && okLoad && bankruptcyOk && shotN == 27 ? 0 : 1;
 }
 
+// ---------------------------------------------------------------- festival playtest driver
+// Deterministic Festival Week capture: same handlers and keys the UI uses, disposable saves,
+// no MCP listener. Writes BMPs for the PR evidence; exits non-zero on any failed expectation.
+static int runFestPlaytest(const std::string& dir) {
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    A.manualTime = true;
+    int n = 0;
+    bool ok = true;
+    auto shot = [&](const char* name) {
+        char nm[64];
+        std::snprintf(nm, sizeof nm, "f%02d_%s.bmp", ++n, name);
+        drawFrame();
+        if (!saveShot(fs::path(dir) / nm)) ok = false;
+        SDL_RenderPresent(R);
+    };
+    auto expect = [&](bool c, const char* what) { if (!c) { std::println(stderr, "[festival-playtest] FAILED: {}", what); ok = false; } };
+    auto play = [&](fest::Policy pol) {   // one full day with a scripted policy
+        gDraft = fest::decide(gFC, gFS, pol);
+        festCommit(); festKey(SDLK_RETURN); festKey(SDLK_S);   // commit, open, skip to close
+    };
+    festRefreshSlots();
+    A.screen = SCR_MODE; FU.menuSel = 0; shot("mode_chooser");
+    festKey(SDLK_RIGHT); expect(FU.menuSel == 1, "arrow keys move the mode choice"); shot("mode_festival_selected");
+    festKey(SDLK_RETURN); expect(A.screen == SCR_FSLOTS, "Enter opens the remake slots"); shot("remake_slots");
+
+    // Day 1 morning and a draft with a visible cost preview.
+    expect(festNewWeek(2026), "new week starts in an empty slot");
+    shot("morning_brief");
+    festAdjust(FF_LEMON_BUY, +1); festAdjust(FF_LEMON_BUY, +1); festAdjust(FF_SUGAR_BUY, +1);
+    festAdjust(FF_ICE_BUY, +1); festAdjust(FF_CUP_BUY, +1); festAdjust(FF_CUP_BUY, +1);
+    festAdjust(FF_LOC, +1);
+    shot("draft_cost_station");
+    festAdjust(FF_LOC, -1);
+    festCommit(); expect(gFS.phase == fest::Phase::Ready, "commit moves to Ready");
+    const int cashCommitted = gFS.cash;
+    shot("committed");
+    festKey(SDLK_RETURN); expect(gFS.phase == fest::Phase::Open, "Enter opens the stand");
+    festKey(SDLK_SPACE); festKey(SDLK_SPACE);
+    expect(gFS.blocksDone == 2, "two blocks watched");
+    shot("rush_watching");
+    festKey(SDLK_S); expect(gFS.phase == fest::Phase::Report, "skip finishes the day");
+    shot("day_report");
+    const int day = gFS.day;
+    festKey(SDLK_RETURN); festNextMorning(); festNextMorning();   // repeated advance must not skip a morning
+    expect(gFS.day == day + 1 && gFS.phase == fest::Phase::Planning, "no duplicate Next Morning");
+    (void)cashCommitted;
+
+    // Rough day: price far above what customers expect.
+    gDraft = fest::defaultPlan(gFC, gFS); gDraft.priceCents = 300;
+    festCommit(); festKey(SDLK_RETURN); festKey(SDLK_S);
+    shot("rough_day_report");
+
+    // Finale-locked location: find a seed where the festival gets booked, then show Day 7.
+    uint64_t finaleSeed = 0;
+    for (uint64_t sd = 1; sd < 400 && !finaleSeed; ++sd) {
+        auto t = fest::newGame(gFC, sd);
+        while (t.day < gFC.festivalDay && t.phase == fest::Phase::Planning) {
+            auto p = fest::decide(gFC, t, fest::Policy::FestivalBet);
+            if (!fest::commit(gFC, t, p) || !fest::open(gFC, t) || !fest::skip(gFC, t) || !fest::next(gFC, t)) break;
+        }
+        if (t.phase == fest::Phase::Planning && t.day == gFC.festivalDay && t.festival == fest::FestivalStatus::Booked) finaleSeed = sd;
+    }
+    expect(finaleSeed != 0, "found a seed that books the finale");
+    gFS = fest::newGame(gFC, finaleSeed);
+    while (gFS.day < gFC.festivalDay) { festRedraft(); play(fest::Policy::FestivalBet); festKey(SDLK_RETURN); }
+    festRedraft(); gDraft.location = fest::Station;
+    shot("locked_location_finale_day");
+    gDraft = fest::defaultPlan(gFC, gFS);
+    shot("finale_morning");
+    play(fest::Policy::FestivalBet);
+    shot("finale_report");
+    festKey(SDLK_RETURN);
+    expect(gFS.phase == fest::Phase::Finished, "week finishes after day 7");
+    shot("week_complete");
+
+    // A week that misses: stay home with an empty stand.
+    gFS = fest::newGame(gFC, 77);
+    while (gFS.phase != fest::Phase::Finished) { festRedraft(); play(fest::Policy::Idle); festKey(SDLK_RETURN); }
+    shot("week_missed_idle");
+    festKey(SDLK_R); expect(gFS.phase == fest::Phase::Planning && gFS.seed == 77 && gFS.day == 1, "retry same seed restarts day 1");
+    A.screen = SCR_TITLE;
+    std::println("[festival-playtest] {} screenshots in {}", n, dir);
+    return ok ? 0 : 1;
+}
+
 // ---------------------------------------------------------------- movie recorder
 // Renders a scripted, sped-up gameplay clip frame by frame (30 fps) into BMPs.
 static int runMovie(const std::string& dir, double seconds) {
@@ -623,13 +742,14 @@ static int runMovie(const std::string& dir, double seconds) {
 
 // ---------------------------------------------------------------- main
 int main(int argc, char** argv) {
-    std::string playtestDir, movieDir;
+    std::string playtestDir, movieDir, festDir;
     fs::path mcpSocket = mcp::defaultSocket();
     bool mcpEnabled = true, mcpBridge = false, explicitSocket = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--playtest" && i + 1 < argc) playtestDir = argv[++i];
         else if (a == "--movie" && i + 1 < argc) movieDir = argv[++i];
+        else if (a == "--festival-playtest" && i + 1 < argc) festDir = argv[++i];
         else if (a == "--mcp-stdio") mcpBridge = true;
         else if (a == "--no-mcp") mcpEnabled = false;
         else if (a == "--mcp-socket" && i + 1 < argc) { mcpSocket = argv[++i]; explicitSocket = true; }
@@ -638,12 +758,13 @@ int main(int argc, char** argv) {
             std::println("lemonade-tycoon-native [--playtest DIR] [--movie DIR]\n"
                          "  --mcp-stdio       Connect an MCP client to the running game.\n"
                          "  --mcp-socket PATH Use an alternate private Unix socket.\n"
-                         "  --no-mcp          Play without the local MCP server.");
+                         "  --no-mcp          Play without the local MCP server.\n"
+                         "  --festival-playtest DIR  Capture the Festival Week screens (no MCP).");
             return 0;
         } else { std::println(stderr, "Unknown or incomplete option: {}", a); return 2; }
     }
     if (mcpBridge) return mcp::stdioBridge(mcpSocket);
-    bool headlessPlaytest = !playtestDir.empty() || !movieDir.empty();
+    bool headlessPlaytest = !playtestDir.empty() || !movieDir.empty() || !festDir.empty();
 
     if (!SDL_Init(SDL_INIT_VIDEO)) { std::println(stderr, "SDL_Init: {}", SDL_GetError()); return 1; }
     struct SdlLifetime { ~SdlLifetime() { SDL_Quit(); } } sdl;
@@ -697,7 +818,7 @@ int main(int argc, char** argv) {
     gNow = SDL_GetTicks();
 
     if (headlessPlaytest) {
-        int rc = !movieDir.empty() ? runMovie(movieDir, 10.0) : runPlaytest(playtestDir);
+        int rc = !festDir.empty() ? runFestPlaytest(festDir) : !movieDir.empty() ? runMovie(movieDir, 10.0) : runPlaytest(playtestDir);
         gDayReplay.releaseTexture();
         return rc;
     }
@@ -744,7 +865,7 @@ int main(int argc, char** argv) {
                     gKey = e.key.key;
                     if (A.screen == SCR_DAY && (gKey == SDLK_SPACE || gKey == SDLK_RETURN)) A.animT = DAY_ANIM_SECS;
                     else if (A.screen == SCR_TITLE && (gKey == SDLK_RETURN || gKey == SDLK_SPACE)) {
-                        refreshSlots(); A.screen = SCR_SLOTS; A.slotsFromMain = false; A.loadMode = false;
+                        FU.menuSel = 0; A.screen = SCR_MODE; gKey = SDLK_UNKNOWN;
                     }
                     break;
                 case SDL_EVENT_TEXT_INPUT:
@@ -767,7 +888,7 @@ int main(int argc, char** argv) {
         // clicking the title advances too
         if (A.screen == SCR_TITLE && gClick) {
             gClick = false;
-            refreshSlots(); A.screen = SCR_SLOTS; A.slotsFromMain = false; A.loadMode = false;
+            FU.menuSel = 0; A.screen = SCR_MODE;
         }
         if (A.screen == SCR_DAY) {
             A.animT += dt;
@@ -781,6 +902,11 @@ int main(int argc, char** argv) {
         }
 
         drawFrame();
+        if (gMcpShotsPending > 0) {
+            gMcpShotsPending = 0;
+            if (const char* dir = SDL_getenv("LT_FESTIVAL_SHOT_DIR"); dir && *dir)
+                (void)saveShot(fs::path(dir) / std::format("m_{:04}.bmp", ++gMcpShotSeq));
+        }
         SDL_RenderPresent(R);
         if (A.screen == SCR_TITLE || A.screen == SCR_SLOTS || A.screen == SCR_NAME || A.screen == SCR_BANKRUPT) SDL_Delay(15);
     }

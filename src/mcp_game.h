@@ -1,5 +1,6 @@
 #pragma once
 #include "game.h"
+#include "mcp_festival.h"
 #include <functional>
 #include <string_view>
 #include <utility>
@@ -17,6 +18,7 @@ struct GamePort {
     std::function<bool()> save;
     std::function<void()> sell;
     std::function<void()> nextMorning;
+    FestivalPort* festival = nullptr;   // optional Festival Week tools; Classic tools are unchanged
 };
 class GameProtocol {
 public:

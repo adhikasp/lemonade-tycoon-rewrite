@@ -1,0 +1,9 @@
+scenario_version 1
+start_cash $50.00  target $95.00
+unit_cost lemon $0.25 sugar $0.10 ice $0.05 cup $0.06; stock caps 40/40/80/100
+price $0.25..$3.00 step $0.05
+cooler $4.00 (ice loss 60% -> 20%); service $3.50 (+12 rush capacity)
+festival permit $8.00 + event fee $9.00, book days 3..5, finale day 7, needs trust >= 50 and 25 cups served
+Suburbs: rent $0.00 ref $0.90 arrivals 7/9/6 capacity 10/14/10 weather% 110/95/70 variance 15% trust-weight 100%
+Station: rent $9.00 ref $0.95 arrivals 8/28/5 capacity 10/18/8 weather% 105/95/80 variance 25% trust-weight 40%
+Park: rent $3.00 ref $0.95 arrivals 6/14/14 capacity 10/14/14 weather% 135/90/25 variance 40% trust-weight 60%
