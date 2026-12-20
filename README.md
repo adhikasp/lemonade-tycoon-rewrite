@@ -43,6 +43,12 @@ If your compiler doesn't support C++26 preview, add `-DLT_CXX_STANDARD=23` to th
 
 Extracted sprites are ignored by Git. High-resolution derivative packs are not included. Screenshots, captured UI images, the captured day animation, and the extracted pixel-glyph data remain in this repository; their publication rights require review.
 
+## Festival Week (new, optional)
+
+A seven-day challenge beside Classic: start with $50, reach $95, choose between Suburbs, Station and Park, read a forecast you can trust only so far, and decide whether to gamble on the day-7 festival finale. Every lost customer is attributed to price, capacity or stock. Pick it in the mode chooser after the title screen (Classic stays the default; it costs one extra click). Agents get eleven `festival_*` MCP tools on the same live game.
+
+Read [docs/FESTIVAL_WEEK.md](docs/FESTIVAL_WEEK.md) for the rules, controls, balance reports and an honest list of what is **not** done or not proven (no human playtest, labor not modeled, balance targets partly missed, plain debug-font UI).
+
 ## Let your agent run the stand
 
 Start the game, then connect any local client that supports MCP over stdio. Set its server command to the game's binary with the argument `--mcp-stdio`. Your agent can take over the live stand while you watch the results appear in the game window.

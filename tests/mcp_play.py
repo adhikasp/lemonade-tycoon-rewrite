@@ -96,7 +96,9 @@ class LiveGame(unittest.TestCase):
                          ["result"]["protocolVersion"], "2025-06-18")
         self.rpc("notifications/initialized", notification=True)
         names = {t["name"] for t in self.rpc("tools/list")["result"]["tools"]}
-        self.assertEqual(len(names), 10)
+        classic = {n for n in names if not n.startswith("festival_")}
+        self.assertEqual(len(classic), 10)  # Classic tool set is unchanged
+        self.assertEqual(len(names) - len(classic), 11)  # Festival Week tools are namespaced
         self.assertEqual(self.rpc("missing")["error"]["code"], -32601)
         self.assertEqual(self.rpc("tools/call", {"name":"missing"})["error"]["code"], -32602)
         # An incomplete request cannot block a second connection or the SDL loop.
@@ -138,6 +140,105 @@ class LiveGame(unittest.TestCase):
         self.start_game()
         restored = self.tool("load_career", slot=1)
         self.assertEqual(restored, saved)
+
+    PLAN = dict(location=0, buy_lemons=10, buy_sugar=5, buy_ice=10, buy_cups=20,
+                lemons=3, sugar=2, ice=3, price_cents=90)
+
+    def test_festival_week(self):
+        self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                "clientInfo": {"name": "fixture", "version": "1"}})
+        self.assertFalse(self.tool("festival_get_state")["active"])
+        self.tool("festival_commit", expected_day=1, revision=0, error=True, **self.PLAN)
+        st = self.tool("festival_new_week", seed=7)
+        self.assertEqual((st["phase"], st["day"], st["cash_cents"]), ("planning", 1, 5000))
+        self.assertTrue((self.saves / "festival-slot1.sav").exists())
+        self.assertFalse((self.saves / "slot1.sav").exists(), "Classic slots must stay untouched")
+        self.tool("festival_new_week", seed=8, error=True)  # a week is already running
+        # Stale or missing guards are rejected without changing anything.
+        self.tool("festival_commit", expected_day=2, revision=st["revision"], error=True, **self.PLAN)
+        self.tool("festival_commit", expected_day=1, revision=st["revision"] + 5, error=True, **self.PLAN)
+        self.tool("festival_commit", expected_day=1, error=True, **self.PLAN)
+        self.assertEqual(self.tool("festival_get_state"), st)
+        bad = dict(self.PLAN, price_cents=7)
+        self.tool("festival_preview", expected_day=1, revision=st["revision"], error=True, **bad)
+        pv = self.tool("festival_preview", expected_day=1, revision=st["revision"], **self.PLAN)
+        self.assertEqual(self.tool("festival_get_state"), st, "preview must not mutate")
+        self.assertIn("cost", pv)
+        self.assertIn(pv["cost"]["limiting_input"], ("lemons", "sugar", "ice", "cups"))
+        self.assertIn("quality_note", pv["cost"])
+        # Declining a festival that is not on offer yet must be refused (it would forfeit the finale).
+        early = dict(self.PLAN, festival="decline")
+        self.tool("festival_preview", expected_day=1, revision=st["revision"], error=True, **early)
+        nobuy = {k: v for k, v in self.PLAN.items() if not k.startswith("buy_")}
+        self.tool("festival_preview", expected_day=1, revision=st["revision"], **nobuy)  # buy_* are optional
+        over = dict(self.PLAN, buy_lemons=41)  # schema max is the real stock cap
+        self.tool("festival_preview", expected_day=1, revision=st["revision"], error=True, **over)
+        ready = self.tool("festival_commit", expected_day=1, revision=st["revision"], **self.PLAN)
+        self.assertEqual(ready["phase"], "ready")
+        self.assertLess(ready["cash_cents"], 5000)
+        self.tool("festival_commit", expected_day=1, revision=st["revision"], error=True, **self.PLAN)
+        undone = self.tool("festival_undo", expected_day=1, revision=ready["revision"])
+        self.assertEqual((undone["phase"], undone["cash_cents"]), ("planning", 5000))
+        ready = self.tool("festival_commit", expected_day=1, revision=undone["revision"], **self.PLAN)
+        # The forecast is public; the realized day appears only after opening.
+        self.assertEqual(ready["today"]["arrivals"], 0)
+        self.assertTrue(all(b["arrivals"] == 0 for b in ready["today"]["blocks"]))
+        self.assertNotIn("weather", ready["today"])
+        self.assertNotIn("celsius", ready["today"])
+        self.tool("festival_preview", expected_day=1, revision=ready["revision"], festival="maybe", error=True, **self.PLAN)
+        opened = self.tool("festival_open", expected_day=1, revision=ready["revision"])
+        self.assertEqual(opened["phase"], "open")
+        stepped = self.tool("festival_step", expected_day=1, revision=opened["revision"])
+        self.assertEqual(len(stepped["today"]["blocks"]), 1)
+        self.tool("festival_save", error=True)  # not while the stand is open
+        report = self.tool("festival_skip", expected_day=1, revision=stepped["revision"])
+        self.assertEqual(report["phase"], "report")
+        self.assertEqual(report["revision"], stepped["revision"] + 1, "skip is one revision")
+        self.assertEqual(len(report["today"]["blocks"]), 3)
+        day = report["today"]
+        self.assertEqual(day["served"] + day["lost_price"] + day["lost_capacity"] + day["lost_stock"], day["arrivals"])
+        self.tool("festival_week_result", error=True)  # still running
+        self.tool("festival_save")
+        nxt = self.tool("festival_next", expected_day=1, revision=report["revision"])
+        self.assertEqual((nxt["phase"], nxt["day"]), ("planning", 2))
+        self.tool("festival_next", expected_day=1, revision=report["revision"], error=True)
+        self.assertEqual(self.tool("festival_get_state")["history"][0]["day"], 1)
+        # Classic tools still work beside it and use their own slots.
+        # While a Festival Week owns the screen Classic refuses to start a career.
+        self.assertIn("title", self.tool("new_career", name="Classic", seed=1, error=True))
+        self.assertFalse((self.saves / "slot1.sav").exists())
+
+    def test_festival_full_week_is_reproducible(self):
+        self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                "clientInfo": {"name": "fixture", "version": "1"}})
+        def play():
+            st = self.tool("festival_new_week", seed=11)
+            for _ in range(7):
+                self.assertEqual(st["phase"], "planning")
+                g = dict(expected_day=st["day"], revision=st["revision"])
+                plan = dict(self.PLAN, buy_lemons=max(0, 10 - st["stock"]["lemons"]),
+                            buy_sugar=max(0, 5 - st["stock"]["sugar"]), buy_ice=10,
+                            buy_cups=max(0, 20 - st["stock"]["cups"]))
+                st = self.tool("festival_commit", **g, **plan)
+                st = self.tool("festival_open", expected_day=st["day"], revision=st["revision"])
+                st = self.tool("festival_skip", expected_day=st["day"], revision=st["revision"])
+                st = self.tool("festival_next", expected_day=st["day"], revision=st["revision"])
+            self.assertEqual(st["phase"], "finished")
+            return self.tool("festival_week_result")
+        first = play()
+        self.assertEqual(len(first["days"]), 7)
+        self.assertIn(first["outcome"], ("cleared", "missed"))
+        self.tool("festival_get_state")
+        # A second week uses the next free slot but the same seed gives the same result.
+        second = play()
+        self.assertEqual(first["days"], second["days"])
+        self.assertEqual(first["final_cash_cents"], second["final_cash_cents"])
+        self.assertTrue((self.saves / "festival-slot2.sav").exists())
+        # Slots must not run out: weeks 3, 4 and 5 (all three slots used) reuse the finished week's slot.
+        for _ in range(3):
+            again = play()
+            self.assertEqual(first["final_cash_cents"], again["final_cash_cents"])
+        self.assertFalse((self.saves / "festival-slot4.sav").exists())
 
 
 if __name__ == "__main__":

@@ -1,0 +1,44 @@
+# Festival Week headless report
+
+split holdout (seed indices 15000..15999, seed = uint32((i+1)*2654435761)), 1000 weeks per policy
+overrides: none
+
+## Outcomes by policy
+
+| policy | clear % (95% CI) | median | p10 | p90 | bankrupt % | served/wk | lost price | lost capacity | lost stock | festival played % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| suburb-margin | 95.5 (94.0-96.6) | $108.70 | $98.23 | $118.25 | 0.0 | 100.9 | 48.7 | 0.0 | 4.1 | 0.0 |
+| station-throughput | 94.9 (93.4-96.1) | $112.76 | $99.07 | $126.17 | 0.0 | 201.7 | 90.3 | 0.5 | 2.6 | 0.0 |
+| festival-bet | 80.9 (78.3-83.2) | $111.91 | $87.44 | $125.80 | 0.0 | 125.3 | 68.2 | 7.1 | 5.6 | 99.3 |
+| adaptive | 86.3 (84.0-88.3) | $120.69 | $90.96 | $148.28 | 0.0 | 156.9 | 95.4 | 12.2 | 13.8 | 96.5 |
+| idle | 0.0 (0.0-0.4) | $50.00 | $50.00 | $50.00 | 0.0 | 0.0 | 43.0 | 0.0 | 59.4 | 0.0 |
+
+## Paired comparison (same seeds): row beats column on final cash, %
+
+| | suburb-margin | station-throughput | festival-bet | adaptive | idle |
+|---|---|---|---|---|---|
+| suburb-margin | - | 32.0* | 39.1 | 25.1* | 100.0 |
+| station-throughput | 67.9* | - | 57.7* | 33.3 | 100.0 |
+| festival-bet | 60.9 | 42.2* | - | 22.0* | 100.0 |
+| adaptive | 74.8* | 66.7 | 77.9* | - | 100.0 |
+| idle | 0.0 | 0.0 | 0.0 | 0.0 | - |
+
+(* some ties; ties count for neither side)
+
+## Best policy per seed (strict winner, ties split)
+
+- suburb-margin: 8.7%
+- station-throughput: 22.9%
+- festival-bet: 10.2%
+- adaptive: 58.1%
+- idle: 0.0%
+
+## Behaviour counts per week (mean)
+
+| policy | days suburbs | days station | days park | service owned % | cooler owned % | end trust |
+|---|---|---|---|---|---|---|
+| suburb-margin | 7.00 | 0.00 | 0.00 | 0.0 | 0.0 | 70.2 |
+| station-throughput | 0.00 | 7.00 | 0.00 | 100.0 | 0.0 | 81.3 |
+| festival-bet | 6.01 | 0.00 | 0.99 | 99.3 | 0.0 | 70.7 |
+| adaptive | 0.00 | 0.04 | 6.96 | 96.5 | 0.0 | 69.7 |
+| idle | 7.00 | 0.00 | 0.00 | 0.0 | 0.0 | 27.8 |
