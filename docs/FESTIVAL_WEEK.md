@@ -120,15 +120,33 @@ Defects it reported, and what happened:
 | Headline "net of stock and fees" disagreed with the cash change | Fixed (wording) |
 | `festival: "maybe"` silently accepted | Fixed and tested |
 | Placeholder `today.weather` visible while Ready | Fixed and tested |
-| Schema allows 0-100 per item, real stock cap is 40 | Description only; schema unchanged |
-| `cups_possible` over-promises and does not name the limiting ingredient | **Not fixed** |
-| Preview `quality_pct` differs from actual on hot days | **Not fixed** |
+| Schema allows 0-100 per item, real stock cap is 40 | Fixed: per-item max now equals the real cap (100/80/40/40) |
+| `cups_possible` over-promises and does not name the limiting ingredient | Fixed: preview returns `limiting_input` |
+| Preview `quality_pct` differs from actual on hot days | Mitigated: labelled an estimate via `quality_note`; the number itself still differs |
 | Validation reports only the first bad field | **Not fixed** |
-| Revision number jumps by 3 after skip | Not fixed (cosmetic) |
+| Revision number jumps by 3 after skip | Fixed: skip is one revision |
 
-The agent played the build from *before* the three fixes above; they were
-verified by the automated tests, not by a second agent run. Pace was about 5-6
-calls per day with `skip`.
+### Round 2 (seeds 303 and 404, a fresh agent)
+
+Report: [festival/agent-playtest-report-2.md](festival/agent-playtest-report-2.md);
+screenshots `festival/shots/agent2_*.png`. Same caveats: an AI agent, not a human.
+
+| Run | Seed | Final | Target $95 |
+|---|---|---|---|
+| A | 303 | $69.34 | **missed** (overpriced day 1, two rain days, booked finale gave no uplift) |
+| B | 404 | $118.10 | cleared (Park every day, declined the finale) |
+
+New observations: the Park beat the Suburbs every day in both runs, and the
+agent never tried the Station or the cooler. It saw the finale as a gamble with no
+stated upside from one sample. Rain days are the main unavoidable variance, and the
+headline does not reconcile with the cash change by eye. It found one real defect:
+the recipe schema allowed sugar up to 8 while the game rejects over 5. That is fixed
+(ranges are now generated from the engine config) and covered by `mcp_play.py`.
+
+Round 2 played a build from **before** these later fixes: slot reuse after a
+finished week, refusing a day-1 `decline`, optional `buy_*` arguments, and the schema
+ranges. They are verified by `mcp_play.py` and the UI tests, not by a third agent
+run. The agent could not view BMPs, so the screenshots were picked by position.
 
 ## Roadmap status and open gaps
 
