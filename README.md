@@ -30,9 +30,10 @@ Raise the price and watch customers walk. Buy too much ice and watch tomorrow's 
 
 ## Play
 
-On Linux, install CMake, a recent C++ compiler, SDL3 3.4+, libpng, zlib, and JsonCpp. Then:
+On Linux, install CMake, a recent C++ compiler, SDL3 3.4+, libpng, zlib, JsonCpp, and [uv](https://docs.astral.sh/uv/). Extract the sprites locally from your own copy of Lemonade Tycoon 2002 v1.1.4; do not commit or redistribute them:
 
 ```bash
+uv run tools_extract_rb.py /path/to/Lemonade.RB
 cmake -S . -B build
 cmake --build build -j
 ./build/lemonade-tycoon-native
@@ -40,11 +41,7 @@ cmake --build build -j
 
 If your compiler doesn't support C++26 preview, add `-DLT_CXX_STANDARD=23` to the first command. Use the mouse to run the stand, **F1–F7** for tabs, **Space/Enter** to sell or advance, and **S** to save.
 
-For the high-resolution look:
-
-```bash
-LT_ASSETS=assets/upscale_6x ./build/lemonade-tycoon-native
-```
+Extracted sprites are ignored by Git. High-resolution derivative packs are not included. Screenshots, captured UI images, the captured day animation, and the extracted pixel-glyph data remain in this repository; their publication rights require review.
 
 ## Let your agent run the stand
 
@@ -58,4 +55,4 @@ Use a fresh career if you don't want the agent changing your existing stand. Sta
 
 [Build, tests, MCP protocol, and contributor notes](AGENTS.md).
 
-This is a private recreation of the 2002 PC game. The original art is included for reference in this repository and must not be redistributed.
+This is an unofficial recreation of the 2002 PC game. It is not affiliated with its rights holders. Original sprite data must be supplied from your own game; retained captures and other original-derived material are not represented as cleared for redistribution.

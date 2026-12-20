@@ -1,46 +1,52 @@
-import zlib,struct,os,sys
+# /// script
+# dependencies = ["pillow"]
+# ///
+"""Extract original sprites locally from a user-supplied Lemonade.RB archive."""
+import argparse
+import struct
+import zlib
+from pathlib import Path
+
 from PIL import Image
-d=open('sw/Lemonade Tycoon/Lemonade.RB','rb').read()
-# records: locate all 18-byte headers ending with magic 27 12 74 19 followed by zlib 78 xx
-mag=bytes.fromhex('27127419')
-recs=[]; pos=0
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("archive", type=Path, help="path to your own Lemonade.RB")
+parser.add_argument("--output", type=Path, default=Path("assets/sprites"))
+args = parser.parse_args()
+data = args.archive.read_bytes()
+magic = bytes.fromhex("27127419")
+records = []
+pos = 0
 while True:
-    j=d.find(mag,pos)
-    if j<0: break
-    pos=j+1
-    if j+4>=len(d) or d[j+4]!=0x78: continue
-    if j-14<0: continue
-    w,h,bpp,cl,ul=struct.unpack('<HHHII', d[j-14:j])
-    try:
-        out=zlib.decompress(d[j+4:j+4+cl])
-    except Exception:
+    j = data.find(magic, pos)
+    if j < 0:
+        break
+    pos = j + 1
+    if j < 14 or j + 4 >= len(data) or data[j + 4] != 0x78:
         continue
-    recs.append(dict(hdr=j-14,comp=j+4,w=w,h=h,bpp=bpp,cl=cl,ul=ul,out=out))
-print('records',len(recs))
-os.makedirs('extract/png',exist_ok=True)
-meta=[]
-for i,r in enumerate(recs):
-    out=r['out']; w,h,bpp=r['w'],r['h'],r['bpp']
-    im=None
-    if w>0 and h>0:
-        if bpp==2 and len(out)>=w*h*2:
-            # big-endian RGB565
-            px=bytearray(w*h*3)
-            for k in range(w*h):
-                v=out[2*k]|(out[2*k+1]<<8)
-                rr=(v>>11)&0x1f; gg=(v>>5)&0x3f; bb=v&0x1f
-                px[3*k]=rr*255//31; px[3*k+1]=gg*255//63; px[3*k+2]=bb*255//31
-            im=Image.frombytes('RGB',(w,h),bytes(px))
-        elif bpp==3 and len(out)>=w*h*3:
-            im=Image.frombytes('RGB',(w,h),out[:w*h*3])
-        elif bpp==4 and len(out)>=w*h:
-            im=Image.frombytes('L',(w,h),out[:w*h])
-        else:
-            print('unhandled',i,r['hdr'],w,h,bpp,len(out))
-    if im:
-        fn=f'extract/png/{i:03d}_{r["hdr"]:06x}_{w}x{h}_b{bpp}.png'
-        im.save(fn)
-    meta.append(r)
-import json
-json.dump([{k:v for k,v in r.items() if k!='out'} for r in meta], open('extract/recs.json','w'))
-print('saved pngs', len(os.listdir('extract/png')))
+    w, h, bpp, compressed, uncompressed = struct.unpack("<HHHII", data[j-14:j])
+    try:
+        raw = zlib.decompress(data[j+4:j+4+compressed])
+    except zlib.error:
+        continue
+    records.append((j-14, w, h, bpp, raw))
+if len(records) != 506:
+    raise SystemExit(f"Unsupported or corrupt archive: expected 506 records, found {len(records)}")
+args.output.mkdir(parents=True, exist_ok=True)
+count = 0
+for i, (offset, w, h, bpp, raw) in enumerate(records):
+    image = None
+    if w and h and bpp == 2 and len(raw) >= w*h*2:
+        pixels = bytearray(w*h*3)
+        for k in range(w*h):
+            v = raw[2*k] | (raw[2*k+1] << 8)
+            pixels[3*k:3*k+3] = bytes(((v >> 11 & 31)*255//31, (v >> 5 & 63)*255//63, (v & 31)*255//31))
+        image = Image.frombytes("RGB", (w, h), bytes(pixels))
+    elif w and h and bpp == 3 and len(raw) >= w*h*3:
+        image = Image.frombytes("RGB", (w, h), raw[:w*h*3])
+    elif w and h and bpp == 4 and len(raw) >= w*h:
+        image = Image.frombytes("L", (w, h), raw[:w*h])
+    if image:
+        image.save(args.output / f"{i:03d}_{offset:06x}_{w}x{h}_b{bpp}.png")
+        count += 1
+print(f"Extracted {count} sprites from {len(records)} records into {args.output}")

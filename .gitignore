@@ -2,3 +2,8 @@ build/
 *.bmp
 __pycache__/
 *.pyc
+# Extracted from a user's own game; do not redistribute.
+/assets/sprites/[0-8]*.png
+/assets/upscale_2x/
+/assets/upscale_6x/
+/assets/remaster/

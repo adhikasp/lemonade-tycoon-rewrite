@@ -89,11 +89,10 @@ Calibrated approximations (the original's exact formulas were not fully recovere
 ## 6. Rebuilding the extractor
 
 ```bash
-# needs Pillow, and the original sw/Lemonade Tycoon/Lemonade.RB next to it
-uv run --with pillow python tools_extract_rb.py
+uv run tools_extract_rb.py /path/to/Lemonade.RB
 ```
 
-The extracted PNGs are already committed in `assets/sprites/` (private repo only).
+Extracted PNGs are local-only and ignored by Git. Captured UI images and glyph masks remain separately; their redistribution rights require review.
 
 ## 4. Original UI reconstruction (2026-12-18)
 

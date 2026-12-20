@@ -51,17 +51,15 @@ UI presentation together by accident. SDL and MCP must share one actual
 save format unless changing it deliberately, with compatibility fixtures.
 
 Assets resolve from `LT_ASSETS`, `./assets`, or next to the executable. A
-`scale.txt` chooses the resolution multiplier; `assets/upscale_2x` and
-`assets/upscale_6x` are reproducible. The game stores three slots under
-`LT_DATA_DIR` or the user's XDG data root. The original sprites and animation
-reference are private and must not be redistributed. Original audio, loans,
-month-end trends, and the full original event set are not implemented.
+`scale.txt` chooses the resolution multiplier. Extract sprites from a user's
+own archive as described in the README; generated sprites must not be committed.
+The game stores three slots under `LT_DATA_DIR` or the user's XDG data root.
+Captured UI images, animation and pixel-glyph data remain; their redistribution
+rights require review. Original audio, loans, month-end trends, and the full
+original event set are not implemented.
 
-See [C++ modernization](docs/CXX_MODERNIZATION.md) and
-[asset reconstruction](assets/remaster/README.md). Rebuild or inspect the
-art pipeline with `tools/remaster/build_assets.py`, `verify.py`, and `upscale.py`.
-Generated build products, saves, credentials and newly captured assets do not
-belong in commits.
+See [C++ modernization](docs/CXX_MODERNIZATION.md). Generated build products,
+saves, credentials and newly captured assets do not belong in commits.
 
 ## Live local MCP
 
